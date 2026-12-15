@@ -49,7 +49,11 @@ class VideoResult:
     detections: list = field(default_factory=list)
     vision: dict = field(default_factory=dict)   # qualità/query_relevance
     channel_score: float = 0.0          # match query <-> canale
-    rl_bonus: float = 0.0               # bonus agente RL applicato
+    rl_bonus: float = 0.0               # contributo RL allo score
+    score_breakdown: dict = field(default_factory=dict)  # scomposizione
+    scene: dict = field(default_factory=dict)  # volti/scena OpenCV/YOLO
+    preview_url: str = ""               # stream diretto mp4/webm se noto
+    embed_url: str = ""                 # embed youtube-nocookie se YouTube
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -144,8 +148,13 @@ def _entry_to_result(entry: dict, platform: str) -> VideoResult | None:
     thumbs = entry.get("thumbnails") or []
     thumb = entry.get("thumbnail") or (thumbs[-1].get("url", "")
                                        if thumbs else "")
+    vid = str(entry.get("id") or "")
+    embed = (f"https://www.youtube-nocookie.com/embed/{vid}"
+             if vid and ("youtube" in url or "youtu.be" in url) else "")
+    preview = url if url.lower().split("?")[0].endswith(
+        (".mp4", ".webm", ".m3u8")) else ""
     return VideoResult(
-        id=str(entry.get("id") or url),
+        id=vid or url, embed_url=embed, preview_url=preview,
         title=entry.get("title") or "(senza titolo)",
         url=url,
         channel=entry.get("channel") or entry.get("uploader") or "",
@@ -205,18 +214,106 @@ def search(query: str, limit: int = 20,
     return results
 
 
+# Pesi dello scoring matematico (somma = 1.0, vedi README).
+SCORE_WEIGHTS = {
+    "testo": 0.38,        # TF-IDF-like + fuzzy
+    "canale": 0.14,       # match query <-> canale
+    "popolarita": 0.10,   # log10(views) normalizzato
+    "recency": 0.08,      # decadimento esponenziale eta
+    "durata": 0.08,       # gaussiana su log-durata, ottimo ~10 min
+    "visione": 0.10,      # segnale OpenCV/YOLOv5 + scena/volti
+    "rl": 0.12,           # (tanh(Q+lineare)+1)/2
+}
+
+
+def _idf_map(results: list[VideoResult]) -> dict[str, float]:
+    """IDF sui titoli del set: token rari pesano piu di quelli comuni."""
+    import math
+    df: dict[str, int] = {}
+    for r in results:
+        for tok in set(_tokens(r.title + " " + r.channel)):
+            df[tok] = df.get(tok, 0) + 1
+    n = max(1, len(results))
+    return {tok: math.log(1 + n / (1 + c)) for tok, c in df.items()}
+
+
+def tfidf_score(query: str, result: VideoResult,
+                idf: dict[str, float]) -> float:
+    """Overlap pesato IDF query/titolo+canale, normalizzato in [0,1]."""
+    q_tokens = _tokens(query)
+    if not q_tokens:
+        return 0.0
+    doc = set(_tokens(result.title)) | set(_tokens(result.channel))
+    total = sum(idf.get(tok, 1.0) for tok in q_tokens)
+    hit = sum(idf.get(tok, 1.0) for tok in q_tokens if tok in doc)
+    return hit / total if total else 0.0
+
+
+def mathematical_score(result: VideoResult, query: str,
+                       idf: dict[str, float],
+                       bandit: ContextualBandit | None = None) -> dict:
+    """Score finale rigoroso in [0,1] con scomposizione completa.
+
+    score = clamp( sum_i w_i * x_i + adj_canale , 0, 1 )
+    con x_i in [0,1] e pesi SCORE_WEIGHTS (somma 1). adj_canale =
+    -0.5 se canale bloccato (🚫), +0.05 se preferito (⭐).
+    """
+    import math
+    from .rl import _recency_score
+    result.text_score = fuzzy_score(query, result.title, result.channel)
+    result.channel_score = (fuzzy_score(query, result.channel,
+                                        result.channel)
+                            if result.channel else 0.0)
+    tfidf = tfidf_score(query, result, idf)
+    text = max(0.0, min(1.0, 0.6 * result.text_score + 0.4 * tfidf))
+    feats = result.features()
+    rl_raw = bandit.predict(result.state_key, feats) if bandit else 0.0
+    components = {
+        "testo": text,
+        "canale": result.channel_score,
+        "popolarita": min(1.0, math.log10((result.views or 0) + 1) / 7.0),
+        "recency": _recency_score(result.upload_date),
+        "durata": feats.duration_norm,
+        "visione": max(0.0, min(1.0, result.vision_signal)),
+        "rl": (math.tanh(rl_raw) + 1.0) / 2.0,
+    }
+    weighted = {k: SCORE_WEIGHTS[k] * v for k, v in components.items()}
+    adj = bandit.channel_adjustment(result.channel) if bandit else 0.0
+    final = max(0.0, min(1.0, sum(weighted.values()) + adj))
+    result.rl_bonus = round(weighted["rl"] - SCORE_WEIGHTS["rl"] / 2, 4)
+    result.score = round(final, 4)
+    result.score_breakdown = {
+        "componenti": {k: round(v, 3) for k, v in components.items()},
+        "contributi": {k: round(v, 4) for k, v in weighted.items()},
+        "pesi": dict(SCORE_WEIGHTS),
+        "tfidf": round(tfidf, 3),
+        "q_rl": round(rl_raw, 3),
+        "aggiustamento_canale": adj,
+        "finale": result.score,
+    }
+    return result.score_breakdown
+
+
+def explain_score(result: VideoResult) -> str:
+    """Scomposizione leggibile dello score (CLI --explain / UI)."""
+    b = result.score_breakdown or {}
+    if not b:
+        return f"score {result.score:.3f} (scomposizione non calcolata)"
+    parts = " + ".join(
+        f"{k} {b['componenti'][k]:.2f}x{b['pesi'][k]:.2f}"
+        f"={b['contributi'][k]:.3f}" for k in SCORE_WEIGHTS)
+    adj = b.get("aggiustamento_canale", 0.0)
+    return (f"score {b['finale']:.3f} = {parts}"
+            + (f" {adj:+.2f} canale" if adj else "")
+            + f"  [tfidf {b.get('tfidf', 0):.2f}, Q_RL {b.get('q_rl', 0):+.2f}]")
+
+
 def rank(results: list[VideoResult], query: str,
          bandit: ContextualBandit | None = None) -> list[VideoResult]:
-    """Ordina per rilevanza: testo + popolarita' + RL + visione."""
-    import math
+    """Ordina con lo scoring matematico documentato (vedi sopra)."""
+    idf = _idf_map(results)
     for r in results:
-        r.text_score = fuzzy_score(query, r.title, r.channel)
-        r.channel_score = fuzzy_score(query, r.channel, r.channel) \
-            if r.channel else 0.0
-        pop = min(0.10, math.log10((r.views or 0) + 1) / 80.0)
-        r.rl_bonus = (bandit.bonus(r.state_key, r.features())
-                      if bandit else 0.0)
-        r.score = r.text_score + pop + r.rl_bonus + 0.10 * r.vision_signal
+        mathematical_score(r, query, idf, bandit)
     return sorted(results, key=lambda r: r.score, reverse=True)
 
 
@@ -292,7 +389,15 @@ def download(url: str, out_dir: str | Path = "downloads",
 
 def record_feedback(bandit: ContextualBandit, result: VideoResult,
                     event: str, watch_seconds: float | None = None) -> float:
-    """Registra un evento utente (download/like/dislike/skip/open)."""
+    """Feedback influente: 👍👎⭐🚫🎯🐌⚡ download/open/skip.
+
+    block_channel/favorite agiscono anche sul canale (penalita/bonus
+    permanenti nello scoring), oltre alla reward RL immediata.
+    """
+    if event == "block_channel":
+        bandit.block_channel(result.channel)
+    elif event == "favorite":
+        bandit.favorite_channel(result.channel)
     return bandit.update(result.state_key, event=event,
                          features=result.features(),
                          watch_seconds=watch_seconds,
