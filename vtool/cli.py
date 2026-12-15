@@ -21,9 +21,30 @@ from .rl import (ContextualBandit, list_profiles, create_profile,
                  delete_profile, set_active_profile, get_active_profile)
 
 
-def _bandit(args) -> ContextualBandit:
+def _settings(args=None):
+    from .settings import load_settings
+    return load_settings()
+
+
+def _bandit(args):
+    """Agente secondo settings/CLI: rl tabulare, drl (DQN) o ppo."""
     profile = getattr(args, "profile", None)
+    engine = getattr(args, "engine", None) or _settings().rl_engine
+    if engine in ("drl", "ppo"):
+        from .drl import make_agent
+        return make_agent(engine, profile=profile or "default")
     return ContextualBandit(profile=profile) if profile else ContextualBandit()
+
+
+def _sites(args):
+    raw = getattr(args, "sites", None)
+    if raw:
+        return [s.strip() for s in raw.split(",") if s.strip()]
+    return _settings().providers
+
+
+def _scoring(args):
+    return getattr(args, "scoring", None) or _settings().scoring_engine
 
 
 def _fmt_duration(seconds) -> str:
@@ -61,12 +82,13 @@ def cmd_search(args) -> int:
     bandit = _bandit(args)
     query = " ".join(args.query)
     print(f"🔎 Cerco “{query}” su più siti…")
-    results = rank(search(query, limit=args.limit), query, bandit)
+    results = rank(search(query, limit=args.limit, sites=_sites(args)),
+                   query, bandit, engine=_scoring(args))
     if args.vision:
         from .vision import enrich_results
         print("👁  Analisi visiva OpenCV/YOLOv5 sulle thumbnail…")
         enrich_results(results, max_items=args.vision_items, query=query)
-        results = rank(results, query, bandit)
+        results = rank(results, query, bandit, engine=_scoring(args))
     if args.sort == "views":
         results.sort(key=lambda r: r.views or 0, reverse=True)
     elif args.sort == "recent":
@@ -123,10 +145,23 @@ def cmd_download(args) -> int:
         elif d.get("status") == "finished":
             print("\r✅ Download completato, elaborazione…      ")
 
-    res = download(args.url, out_dir=args.out, quality=args.quality,
-                   audio_only=args.audio, subtitles=args.subtitles,
-                   playlist_limit=args.playlist_limit, progress_hook=hook)
+    settings = _settings()
+    allow_8k = settings.beta_8k or getattr(args, "beta_8k", False)
+    try:
+        res = download(args.url, out_dir=args.out, quality=args.quality,
+                       audio_only=args.audio, subtitles=args.subtitles,
+                       playlist_limit=args.playlist_limit,
+                       progress_hook=hook, allow_8k=allow_8k,
+                       verify=allow_8k)
+    except ValueError as exc:
+        print(f"❌ {exc}")
+        return 2
     print(f"✅ {res['title'] or args.url} → {res['out_dir']}")
+    ver = res.get("verification")
+    if ver:
+        print(f"🔎 Verifica OpenCV: {ver.get('badge', '')} "
+              f"{ver.get('width', '?')}x{ver.get('height', '?')} "
+              f"{ver.get('note', '')}")
     return 0
 
 
@@ -147,13 +182,18 @@ def cmd_doctor(args) -> int:
     vis = available()
     print(f"  OpenCV      {'✅' if vis['opencv'] else '— opzionale: pip install opencv-python'}")
     print(f"  torch/YOLOv5{'✅' if vis['yolov5'] else ' — opzionale: pip install torch'}")
-    stats = _bandit(args).stats()
-    print(f"  Agente RL   {stats['stati_appresi']} contesti, "
-          f"{stats['feedback_totali']} feedback, "
-          f"reward media {stats['reward_media']}, "
-          f"epsilon {stats['epsilon']}, replay {stats['replay_buffer']}")
-    for item in stats["contesti_preferiti"]:
-        print(f"              ♥ {item['contesto']} (Q={item['q']})")
+    agent = _bandit(args)
+    stats = agent.stats()
+    print(f"  Motore AI   {type(agent).__name__} "
+          f"({getattr(agent, 'engine', 'rl')})")
+    if getattr(agent, "fallback_reason", ""):
+        print(f"              ⚠ fallback: {agent.fallback_reason}")
+    print(f"  Statistiche {stats}")
+    settings = _settings()
+    print(f"  Settings    scoring={settings.scoring_engine} "
+          f"engine={settings.rl_engine} beta_8k={settings.beta_8k} "
+          f"preview={settings.inline_preview}")
+    print(f"  Provider    {', '.join(settings.providers)}")
     print("\nNota: scarica solo contenuti di cui hai i diritti o con "
           "licenza libera.")
     return 0
@@ -165,7 +205,11 @@ def cmd_stats(args) -> int:
     if args.json:
         print(json.dumps(stats, ensure_ascii=False, indent=2))
         return 0
-    print("🧠 Agente RL VTool")
+    print("🧠 Agente AI VTool")
+    if "stati_appresi" not in stats:
+        import json as _j
+        print(_j.dumps(stats, ensure_ascii=False, indent=2))
+        return 0
     print(f"  Contesti appresi : {stats['stati_appresi']}")
     print(f"  Feedback totali  : {stats['feedback_totali']} "
           f"(reward media {stats['reward_media']})")
@@ -246,7 +290,8 @@ def cmd_train(args) -> int:
           f"(intensità {bandit.intensity}x) su “{query}”")
     print("Tasti: [l]👍 [d]👎 [f]⭐ [p]🎯 [m]⚡ più così "
           "[t]🐌 troppo lungo [b]🚫 blocca canale [s] salta [q] esci")
-    results = rank(search(query, limit=args.limit), query, bandit)
+    results = rank(search(query, limit=args.limit, sites=_sites(args)),
+                   query, bandit, engine=_scoring(args))
     if args.vision:
         from .vision import enrich_results
         enrich_results(results, query=query)
@@ -311,6 +356,74 @@ def cmd_preview(args) -> int:
     return 0
 
 
+def cmd_images(args) -> int:
+    """Ricerca immagini per persona/soggetto con RL + pixel OpenCV."""
+    from .images import search_images, rank_images, download_image
+    query = " ".join(args.query)
+    print(f"🖼  Cerco immagini di “{query}” su Wikimedia Commons/Openverse…")
+    sources = ([s.strip() for s in args.sources.split(",")]
+               if args.sources else None)
+    images, errors = search_images(query, sources=sources,
+                                   limit=args.limit)
+    for site, err in errors.items():
+        print(f"   ⚠ {site}: {err}")
+    if not images:
+        print("Nessuna immagine trovata.")
+        return 1
+    bandit = _bandit(args)
+    predict = (bandit.predict_features
+               if hasattr(bandit, "predict_features") else None)
+    images = rank_images(images, query, agent_predict=predict)
+    for i, img in enumerate(images, 1):
+        px = img.pixel or {}
+        extra = ""
+        if px.get("faces"):
+            extra += f" · 👤 {px['faces']} volto/i (presenza)"
+        if px.get("sharpness") is not None:
+            extra += f" · nitidezza {px['sharpness']:.0f}"
+        print(f"{i:>2}. [{img.score * 100:5.1f}%] {img.title}")
+        print(f"     {img.source} · {img.width or '?'}x{img.height or '?'}"
+              f" · {img.license}{extra}")
+        print(f"     {img.url}")
+    if args.pick:
+        choice = input("\nNumero da scaricare (invio per uscire): ").strip()
+        if choice.isdigit() and 1 <= int(choice) <= len(images):
+            path = download_image(images[int(choice) - 1], args.out)
+            print(f"✅ Salvata in {path}")
+    return 0
+
+
+def cmd_settings(args) -> int:
+    import json as _json
+    from .settings import load_settings, update_settings
+    if args.action == "show":
+        print(_json.dumps(load_settings().to_dict(),
+                          ensure_ascii=False, indent=2))
+        return 0
+    patch = {}
+    for item in args.pairs:
+        if "=" not in item:
+            print(f"❌ Formato atteso chiave=valore: {item}")
+            return 2
+        key, value = item.split("=", 1)
+        low = value.lower()
+        if low in ("true", "on", "si", "sì"):
+            value = True
+        elif low in ("false", "off", "no"):
+            value = False
+        elif key == "providers":
+            value = [s.strip() for s in value.split(",") if s.strip()]
+        else:
+            try:
+                value = float(value) if "." in value else int(value)
+            except ValueError:
+                pass
+        patch[key] = value
+    updated = update_settings(patch)
+    print("⚙ Impostazioni aggiornate:")
+    print(_json.dumps(updated.to_dict(), ensure_ascii=False, indent=2))
+    return 0
+
 
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
@@ -341,9 +454,17 @@ def main(argv=None) -> int:
     p.add_argument("--pick", action="store_true",
                    help="scegli interattivamente cosa scaricare")
     p.add_argument("--quality", default="best",
-                   choices=["best", "1080", "720", "480", "360"])
+                   choices=["best", "4320", "8k", "2160", "1440",
+                            "1080", "720", "480", "360"])
     p.add_argument("--subtitles", action="store_true")
     p.add_argument("--out", default="downloads")
+    p.add_argument("--sites", default=None,
+                   help="provider separati da virgola: youtube,"
+                        "dailymotion,archive,commons,soundcloud")
+    p.add_argument("--scoring", default=None, choices=["stable", "beta"],
+                   help="motore di scoring (beta = BM25+embedding)")
+    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo"],
+                   help="motore di apprendimento")
     p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("channel", help="trova canale e video di una persona")
@@ -354,7 +475,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("download", help="scarica da URL (qualsiasi sito yt-dlp)")
     p.add_argument("url")
     p.add_argument("--quality", default="best",
-                   choices=["best", "1080", "720", "480", "360"])
+                   choices=["best", "4320", "8k", "2160", "1440",
+                            "1080", "720", "480", "360"])
+    p.add_argument("--beta-8k", action="store_true",
+                   help="abilita download 8K beta + verifica OpenCV")
     p.add_argument("--audio", action="store_true", help="solo audio MP3")
     p.add_argument("--subtitles", action="store_true")
     p.add_argument("--playlist-limit", type=int, default=None,
@@ -418,10 +542,35 @@ def main(argv=None) -> int:
     p.add_argument("target", help="URL oppure parole chiave")
     p.set_defaults(func=cmd_preview)
 
+    p = sub.add_parser("images",
+                       help="cerca immagini persona/soggetto (RL+pixel)")
+    p.add_argument("query", nargs="+")
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--sources", default=None,
+                   help="commons,openverse separati da virgola")
+    p.add_argument("--pick", action="store_true")
+    p.add_argument("--out", default="downloads/images")
+    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo"])
+    p.set_defaults(func=cmd_images)
+
+    p = sub.add_parser("settings", help="mostra/modifica impostazioni")
+    p.add_argument("action", choices=["show", "set"])
+    p.add_argument("pairs", nargs="*",
+                   help="chiave=valore, es. scoring_engine=beta beta_8k=true")
+    p.set_defaults(func=cmd_settings)
+
     # --profile anche sui nuovi comandi (dopo la loro creazione)
-    for name in ("export-rl", "import-rl", "train", "scene", "preview"):
+    for name in ("export-rl", "import-rl", "train", "scene", "preview",
+                 "images", "settings"):
         sub.choices[name].add_argument("--profile", default=None,
                                        help="profilo RL da usare")
+    for name in ("train", "stats", "doctor"):
+        sub.choices[name].add_argument("--engine", default=None,
+                                       choices=["rl", "drl", "ppo"],
+                                       help="motore di apprendimento")
+    sub.choices["train"].add_argument("--sites", default=None)
+    sub.choices["train"].add_argument("--scoring", default=None,
+                                      choices=["stable", "beta"])
 
     args = parser.parse_args(argv)
     try:
