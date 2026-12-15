@@ -61,6 +61,12 @@ class VideoResult:
     scene: dict = field(default_factory=dict)  # volti/scena OpenCV/YOLO
     preview_url: str = ""               # stream diretto mp4/webm se noto
     embed_url: str = ""                 # embed youtube-nocookie se YouTube
+    matched_keywords: list = field(default_factory=list)
+    matched_entities: list = field(default_factory=list)
+    intent_match: float = 0.0
+    keyword_bonus: float = 0.0
+    rrf_score: float = 0.0              # fusione ricerca approfondita
+    found_in_passes: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -178,7 +184,9 @@ def _entry_to_result(entry: dict, platform: str) -> VideoResult | None:
 
 def search(query: str, limit: int = 20,
            engines: list[str] | None = None,
-           sites: list[str] | None = None) -> list[VideoResult]:
+           sites: list[str] | None = None,
+           deep: bool = False, max_variants: int = 8,
+           analysis=None, search_fn=None) -> list[VideoResult]:
     """Cerca `query` su più siti e restituisce risultati aggregati.
 
     Provider v0.4 (providers.py): YouTube, Dailymotion, Internet
@@ -188,6 +196,10 @@ def search(query: str, limit: int = 20,
     LAST_PROVIDER_ERRORS. Se `query` è un URL viene risolto diretto.
     """
     query = query.strip()
+    if deep and not query.startswith(("http://", "https://")):
+        return search_deep(query, limit=limit, sites=sites or engines,
+                           max_variants=max_variants, analysis=analysis,
+                           search_fn=search_fn)
     results: list[VideoResult] = []
     seen: set[str] = set()
 
@@ -217,6 +229,66 @@ def search(query: str, limit: int = 20,
     for d in dicts:
         add(d, d.get("platform", "web"))
     return results
+
+
+def annotate_query_match(results, analysis) -> None:
+    """Annota matched_keywords/entities/intent su ogni risultato."""
+    from .query import match_metadata
+    for r in results:
+        meta = match_metadata(analysis, r.title, r.channel, r.description)
+        r.matched_keywords = meta["matched_keywords"]
+        r.matched_entities = meta["matched_entities"]
+        r.intent_match = meta["intent_match"]
+        r.keyword_bonus = meta["keyword_bonus"]
+
+
+def search_deep(query: str, limit: int = 20, sites=None,
+                max_variants: int = 8, analysis=None,
+                search_fn=None) -> list[VideoResult]:
+    """Ricerca approfondita multi-pass con fusione RRF pesata.
+
+    Pass 1 query originale su tutti i provider, pass 2 varianti
+    espanse (sinonimi/traduzioni/frase esatta), pass 3 entita'/canale,
+    pass 4 correlati dai migliori risultati. Early stop dopo il pass 1
+    se ci sono gia' abbastanza risultati eccellenti. ``search_fn`` e'
+    iniettabile per i test offline: f(query, limit, sites) -> risultati.
+    """
+    from .query import (analyze_query, build_search_plan,
+                        reciprocal_rank_fusion, related_queries)
+    analysis = analysis or analyze_query(query, max_variants=max_variants)
+    plan = build_search_plan(analysis, max_variants=max_variants)
+    fetch = search_fn or (lambda q, lim, st: search(q, limit=lim, sites=st))
+    per_query = max(8, min(limit, 20))
+    ranked_lists = []
+    fused: list[VideoResult] = []
+    for search_pass in plan:
+        queries = list(search_pass.queries)
+        if search_pass.dynamic:
+            if not fused:
+                continue
+            queries = related_queries(fused, analysis, limit=2)
+        for variant in queries:
+            try:
+                found = fetch(variant.text, per_query, sites) or []
+            except Exception:
+                found = []  # un pass/variante giu' non blocca gli altri
+            if found:
+                ranked_lists.append(
+                    (found, search_pass.weight * variant.weight))
+        if ranked_lists:
+            fused = reciprocal_rank_fusion(ranked_lists)
+        # Early stop: pass 1 gia' eccellente e abbondante.
+        if search_pass.number == 1 and len(fused) >= min(limit, 10):
+            excellent = sum(1 for r in fused
+                            if fuzzy_score(query, r.title, r.channel) >= 0.9)
+            if excellent >= min(limit, 10):
+                break
+    annotate_query_match(fused, analysis)
+    # Ordine finale: RRF + bonus keyword/entita' (precisione preservata:
+    # il bonus e' piccolo e solo per match reali nei metadati).
+    fused.sort(key=lambda r: r.rrf_score + r.keyword_bonus / 10.0,
+               reverse=True)
+    return fused[:max(limit * 2, limit)]
 
 
 # Pesi dello scoring matematico (somma = 1.0, vedi README).
@@ -291,7 +363,8 @@ def mathematical_score(result: VideoResult, query: str,
     adj = (bandit.channel_adjustment(result.channel)
            if bandit is not None and hasattr(bandit, 'channel_adjustment')
            else 0.0)
-    final = max(0.0, min(1.0, sum(weighted.values()) + adj))
+    kw_bonus = getattr(result, "keyword_bonus", 0.0) or 0.0
+    final = max(0.0, min(1.0, sum(weighted.values()) + adj + kw_bonus))
     result.rl_bonus = round(weighted["rl"] - SCORE_WEIGHTS["rl"] / 2, 4)
     result.score = round(final, 4)
     result.score_breakdown = {
@@ -301,6 +374,9 @@ def mathematical_score(result: VideoResult, query: str,
         "tfidf": round(tfidf, 3),
         "q_rl": round(rl_raw, 3),
         "aggiustamento_canale": adj,
+        "bonus_parole_chiave": kw_bonus,
+        "matched_keywords": list(getattr(result, "matched_keywords", [])),
+        "matched_entities": list(getattr(result, "matched_entities", [])),
         "finale": result.score,
     }
     return result.score_breakdown
@@ -328,9 +404,14 @@ def rank(results: list[VideoResult], query: str,
     cross-feature, calibrazione sigmoidale e bonus di incertezza.
     `bandit` può essere il RL tabulare o un agente DRL/PPO (drl.py).
     """
+    from .query import analyze_query
+    annotate_query_match(results, analyze_query(query))
     if engine == "beta":
         from .scoring import beta_rank
-        return beta_rank(results, query, agent=bandit)
+        ranked = beta_rank(results, query, agent=bandit)
+        for r in ranked:  # bonus entita'/keyword anche nel beta
+            r.score = round(max(0.0, min(1.0, r.score + r.keyword_bonus)), 4)
+        return sorted(ranked, key=lambda r: r.score, reverse=True)
     idf = _idf_map(results)
     for r in results:
         mathematical_score(r, query, idf, bandit)
