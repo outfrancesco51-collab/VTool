@@ -27,7 +27,14 @@ from .rl import ContextualBandit, bucketize, extract_features
 # Dailymotion, archive.org, siti di emittenti, ecc.).
 SEARCH_ENGINES = {
     "youtube": "ytsearch",
+    "soundcloud": "scsearch",
 }
+# Provider di ricerca testuale v0.4 (vedi providers.py): oltre a
+# YouTube ci sono Dailymotion, Internet Archive, Wikimedia Commons
+# e SoundCloud; Vimeo/Twitch/TikTok si raggiungono via URL diretto.
+DEFAULT_SITES = ["youtube", "dailymotion", "archive", "commons",
+                 "soundcloud"]
+LAST_PROVIDER_ERRORS: dict = {}
 
 
 @dataclass
@@ -170,11 +177,15 @@ def _entry_to_result(entry: dict, platform: str) -> VideoResult | None:
 
 
 def search(query: str, limit: int = 20,
-           engines: list[str] | None = None) -> list[VideoResult]:
-    """Cerca `query` sui siti supportati e restituisce risultati grezzi.
+           engines: list[str] | None = None,
+           sites: list[str] | None = None) -> list[VideoResult]:
+    """Cerca `query` su più siti e restituisce risultati aggregati.
 
-    Se `query` e' un URL, lo risolve direttamente (video singolo,
-    canale o playlist su qualsiasi sito supportato da yt-dlp).
+    Provider v0.4 (providers.py): YouTube, Dailymotion, Internet
+    Archive, Wikimedia Commons, SoundCloud; Vimeo/Twitch/TikTok e
+    centinaia di altri siti via URL diretto yt-dlp. Un provider che
+    fallisce non blocca gli altri: gli errori finiscono in
+    LAST_PROVIDER_ERRORS. Se `query` è un URL viene risolto diretto.
     """
     query = query.strip()
     results: list[VideoResult] = []
@@ -198,19 +209,13 @@ def search(query: str, limit: int = 20,
             add(info, info.get("extractor_key", "web"))
         return results
 
-    for name in (engines or list(SEARCH_ENGINES)):
-        prefix = SEARCH_ENGINES.get(name)
-        if not prefix:
-            continue
-        try:
-            with _ydl() as ydl:
-                info = ydl.extract_info(f"{prefix}{limit}:{query}",
-                                        download=False)
-        except Exception:
-            continue  # un sito giu' non deve bloccare gli altri
-        for e in (info or {}).get("entries") or []:
-            if e:
-                add(e, name)
+    chosen = sites or engines or DEFAULT_SITES
+    from .providers import search_all
+    dicts, errors = search_all(query, sites=chosen, limit=limit)
+    LAST_PROVIDER_ERRORS.clear()
+    LAST_PROVIDER_ERRORS.update(errors)
+    for d in dicts:
+        add(d, d.get("platform", "web"))
     return results
 
 
@@ -267,7 +272,12 @@ def mathematical_score(result: VideoResult, query: str,
     tfidf = tfidf_score(query, result, idf)
     text = max(0.0, min(1.0, 0.6 * result.text_score + 0.4 * tfidf))
     feats = result.features()
-    rl_raw = bandit.predict(result.state_key, feats) if bandit else 0.0
+    if bandit is None:
+        rl_raw = 0.0
+    elif hasattr(bandit, "predict_features"):
+        rl_raw = bandit.predict_features(feats.as_list())
+    else:
+        rl_raw = bandit.predict(result.state_key, feats)
     components = {
         "testo": text,
         "canale": result.channel_score,
@@ -278,7 +288,9 @@ def mathematical_score(result: VideoResult, query: str,
         "rl": (math.tanh(rl_raw) + 1.0) / 2.0,
     }
     weighted = {k: SCORE_WEIGHTS[k] * v for k, v in components.items()}
-    adj = bandit.channel_adjustment(result.channel) if bandit else 0.0
+    adj = (bandit.channel_adjustment(result.channel)
+           if bandit is not None and hasattr(bandit, 'channel_adjustment')
+           else 0.0)
     final = max(0.0, min(1.0, sum(weighted.values()) + adj))
     result.rl_bonus = round(weighted["rl"] - SCORE_WEIGHTS["rl"] / 2, 4)
     result.score = round(final, 4)
@@ -309,8 +321,16 @@ def explain_score(result: VideoResult) -> str:
 
 
 def rank(results: list[VideoResult], query: str,
-         bandit: ContextualBandit | None = None) -> list[VideoResult]:
-    """Ordina con lo scoring matematico documentato (vedi sopra)."""
+         bandit=None, engine: str = "stable") -> list[VideoResult]:
+    """Ordina i risultati: motore "stable" (v0.3) o "beta" (v0.4).
+
+    Il motore beta (scoring.py) usa BM25, embedding hashing+cosine,
+    cross-feature, calibrazione sigmoidale e bonus di incertezza.
+    `bandit` può essere il RL tabulare o un agente DRL/PPO (drl.py).
+    """
+    if engine == "beta":
+        from .scoring import beta_rank
+        return beta_rank(results, query, agent=bandit)
     idf = _idf_map(results)
     for r in results:
         mathematical_score(r, query, idf, bandit)
@@ -344,14 +364,24 @@ def find_channel(name: str, limit: int = 10) -> dict:
 def download(url: str, out_dir: str | Path = "downloads",
              quality: str = "best", audio_only: bool = False,
              subtitles: bool = False, playlist_limit: int | None = None,
-             progress_hook=None) -> dict:
+             progress_hook=None, allow_8k: bool = False,
+             verify: bool = False) -> dict:
     """Scarica un video/canale/playlist con yt-dlp.
 
-    quality: "best", "1080", "720", "480", "360" (altezza max).
-    Restituisce un riepilogo con i file scaricati.
+    quality: "best", "4320"/"8k" (solo con allow_8k=True, beta),
+    "2160", "1440", "1080", "720", "480", "360" (altezza max).
+    L'8K esiste solo se la sorgente lo offre davvero: VTool non crea
+    8K dal nulla e con verify=True controlla con OpenCV risoluzione
+    reale e sospetto upscale (quality.py).
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if str(quality).lower() in ("8k", "4320") and not allow_8k:
+        raise ValueError(
+            "Download 8K in beta: attiva beta_8k nelle impostazioni "
+            "o passa allow_8k=True")
+    if str(quality).lower() == "8k":
+        quality = "4320"
     if audio_only:
         fmt = "bestaudio/best"
     elif quality == "best":
@@ -383,8 +413,14 @@ def download(url: str, out_dir: str | Path = "downloads",
     with YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
     files = sorted(str(p) for p in out.iterdir() if p.is_file())
-    return {"url": url, "title": (info or {}).get("title", ""),
-            "out_dir": str(out), "files": files}
+    result = {"url": url, "title": (info or {}).get("title", ""),
+              "out_dir": str(out), "files": files, "quality": quality}
+    if verify and files:
+        from .quality import verify_media
+        expected = int(quality) if str(quality).isdigit() else None
+        result["verification"] = verify_media(files[-1],
+                                              expected_height=expected)
+    return result
 
 
 def record_feedback(bandit: ContextualBandit, result: VideoResult,
@@ -394,10 +430,13 @@ def record_feedback(bandit: ContextualBandit, result: VideoResult,
     block_channel/favorite agiscono anche sul canale (penalita/bonus
     permanenti nello scoring), oltre alla reward RL immediata.
     """
-    if event == "block_channel":
+    if event == "block_channel" and hasattr(bandit, "block_channel"):
         bandit.block_channel(result.channel)
-    elif event == "favorite":
+    elif event == "favorite" and hasattr(bandit, "favorite_channel"):
         bandit.favorite_channel(result.channel)
+    if hasattr(bandit, "update_features"):
+        return bandit.update_features(result.features().as_list(),
+                                      event=event)
     return bandit.update(result.state_key, event=event,
                          features=result.features(),
                          watch_seconds=watch_seconds,
