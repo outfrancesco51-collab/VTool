@@ -113,7 +113,7 @@ class TestAdvancedRL(unittest.TestCase):
 
     def test_event_rewards_and_shaping(self):
         from vtool.rl import shaped_reward
-        self.assertEqual(shaped_reward("download"), 1.0)
+        self.assertEqual(shaped_reward("download"), 1.4)
         self.assertLess(shaped_reward("dislike"), 0)
         watched = shaped_reward("open", watch_seconds=540, duration=600)
         abandoned = shaped_reward("open", watch_seconds=3, duration=600)
@@ -153,7 +153,7 @@ class TestAdvancedRL(unittest.TestCase):
         self.assertAlmostEqual(migrated.q["vecchio"], 0.7)
         migrated.update("vecchio", 1.0)
         data = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["version"], 3)
 
 
 class TestVisionHelpers(unittest.TestCase):
