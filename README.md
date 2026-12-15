@@ -11,9 +11,56 @@
 
 ---
 
+## 🆕 Novità v0.4.0
+
+- 🌍 **Ricerca oltre YouTube**: provider reali e separati (`vtool/providers.py`) — **YouTube** e **SoundCloud** via yt-dlp, **Dailymotion** (API pubblica), **Internet Archive** (advancedsearch), **Wikimedia Commons** (API); Vimeo/Twitch/TikTok e centinaia di altri siti via URL diretto. Aggregazione, deduplicazione, un provider in errore non blocca gli altri. CLI: `--sites youtube,dailymotion,archive,commons,soundcloud`
+- 🖼️ **Ricerca immagini** (`vtool/images.py`): nome di persona o soggetto su **Wikimedia Commons** e **Openverse**, ranking RL + **analisi pixel OpenCV** (istogrammi, edge density Canny, nitidezza Laplaciano, colori dominanti k-means, saliency, volti presenti senza identificazione, oggetti YOLOv5). Comando `images` e scheda Immagini nella UI
+- ⚙️ **Impostazioni complete** (`vtool/settings.py`, `~/.vtool/settings.json`): pannello Settings nella Web UI con toggle per **anteprime inline** (bottone Anteprima sulle card, attivabile/disattivabile), **scoring beta**, **8K beta**, **motore AI RL/DRL/PPO**, provider attivi, intensità training, blur volti. CLI: `settings show` / `settings set scoring_engine=beta beta_8k=true`
+- 🧪 **Scoring beta più preciso** (`vtool/scoring.py`): BM25 sul corpus, embedding testuali hashing-trick 256d + cosine, cross-feature query×canale/piattaforma/durata, calibrazione sigmoidale, bonus di incertezza esplorativo; confronto A/B stable/beta in `--explain`
+- 📺 **Download 8K beta** (`vtool/quality.py`): qualità 4320p quando la sorgente la offre davvero, con **verifica OpenCV post-download** (risoluzione reale, frame campione, sospetto upscale da bitrate/nitidezza/alta frequenza, badge "8K reale"/"8K sospetto upscale"). Non crea 8K dal nulla: un upscale non aggiunge dettaglio
+- 🧠 **DRL e PPO alternativi** (`vtool/drl.py`): Deep Q-Network (MLP numpy con backprop manuale, replay, target network) e PPO actor-critic (clipping, GAE) scritti da zero, selezionabili nelle impostazioni o con `--engine drl|ppo`; stato separato per profilo+motore, export/import con checksum; senza numpy, fallback automatico al RL tabulare
+- 🖥️ **UI avanzata a schede**: Video / Immagini / Profili / Statistiche (grafico distribuzione score, coda download) / Impostazioni
+- 🗓️ **Aggiornamenti programmati**: ogni **giovedì alle 14:30** (Europe/Rome) è previsto un controllo/aggiornamento del progetto lato assistente; le release GitHub restano automatiche a ogni push verde su `main` con tag `v0.4.<run>`
+
+### Nuovi comandi v0.4
+
+```bash
+python -m vtool search "video ep 3" --sites youtube,dailymotion,archive,commons
+python -m vtool search "nome persona" --scoring beta --engine ppo --explain
+python -m vtool images "nome persona" --pick
+python -m vtool images "camion rosso" --sources commons,openverse
+python -m vtool settings show
+python -m vtool settings set scoring_engine=beta beta_8k=true rl_engine=drl
+python -m vtool download <url> --quality 8k --beta-8k
+python -m vtool stats --engine ppo
+```
+
+### Architettura v0.4 (moduli)
+
+```
+query ─► providers.py ─► core.py ─► scoring.py (stable|beta) ─► ranking
+         YT/Dailymotion/   dedup     BM25+embedding+cross       │
+         Archive/Commons/            feature+sigmoid+UCB        ▼
+         SoundCloud                                  rl.py | drl.py (DQN/PPO)
+immagini ─► images.py (Commons/Openverse + pixel OpenCV) ─► ranking RL
+download ─► core.download (fino a 8K beta) ─► quality.py verifica OpenCV
+settings.py ─► ~/.vtool/settings.json ─► CLI + Web UI (schede/settings)
+vision.py ─► OpenCV/YOLOv5 scena, volti presenti, oggetti COCO
+```
+
+| Modulo | Ruolo |
+|---|---|
+| `vtool/providers.py` | Provider ricerca video multi-sito con parser API |
+| `vtool/scoring.py` | Scoring beta BM25/embedding/cross-feature |
+| `vtool/images.py` | Ricerca immagini + analisi pixel OpenCV |
+| `vtool/drl.py` | Agenti DQN e PPO in numpy puro |
+| `vtool/settings.py` | Impostazioni persistite e validate |
+| `vtool/quality.py` | Verifica 8K/upscale con OpenCV |
+
+
 ## 🆕 Novità v0.3.0
 
-- 🚀 **Release automatiche**: a ogni push su `main`, dopo i test verdi su Linux/Windows, GitHub Actions crea una Release con tag incrementale `v0.3.<run>`, note generate dai commit e asset ZIP
+- 🚀 **Release automatiche**: a ogni push su `main`, dopo i test verdi su Linux/Windows, GitHub Actions crea una Release con tag incrementale `v0.4.<run>`, note generate dai commit e asset ZIP
 - 🎬 **Anteprima video inline** nella Web UI: modale con player YouTube (youtube-nocookie) o `<video>` per stream diretti, hover sulle thumbnail
 - 👤 **Volti e scena (OpenCV + YOLOv5)**: se c'è una faccia viene isolata come regione e usata come ancora per descrivere la scena ("persona in primo piano con laptop e tazza") e rilevare gli oggetti intorno. **Mai riconoscimento o identificazione**: solo presenza e contesto, con blur privacy opzionale
 - 🧠 **Profili RL multipli**: gusti separati per contesto (`default`, `musica`, `gaming`…) in `~/.vtool/profiles/`
