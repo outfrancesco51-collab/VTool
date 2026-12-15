@@ -6,5 +6,5 @@ opzionale con OpenCV + YOLOv5 (oggetti generici COCO, nessun
 riconoscimento facciale).
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["__version__"]
