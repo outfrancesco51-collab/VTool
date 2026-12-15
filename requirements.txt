@@ -1,0 +1,11 @@
+# Dipendenza principale: motore di ricerca/download multi-sito
+yt-dlp>=2024.8.6
+
+# --- Visione artificiale (opzionale, pesante) -------------------------
+# Abilita analisi thumbnail/frame con OpenCV + YOLOv5 (oggetti COCO
+# generici, nessun riconoscimento facciale). Senza queste, VTool
+# funziona in modalita' testuale completa.
+# Installazione:  pip install opencv-python numpy torch
+# opencv-python>=4.8
+# numpy>=1.26
+# torch>=2.0          # YOLOv5 via torch.hub ultralytics/yolov5
