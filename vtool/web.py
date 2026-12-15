@@ -15,6 +15,7 @@ from urllib.parse import urlparse, parse_qs
 from .core import search, rank, download, record_feedback, VideoResult
 from .rl import (ContextualBandit, list_profiles, create_profile,
                  set_active_profile, get_active_profile)
+from .settings import load_settings, update_settings
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
@@ -156,6 +157,29 @@ details.break summary{cursor:pointer;color:var(--acc2)}
  gap:.6rem;flex-wrap:wrap;justify-content:center;align-items:center}
 .toolbar label{color:var(--mut);font-size:.85rem}
 input[type=range]{accent-color:var(--acc2)}
+.tabs{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:1.2rem auto 0}
+.tab{cursor:pointer;background:var(--glass);border:1px solid var(--line);color:var(--fg);
+ border-radius:999px;padding:.55rem 1.2rem;font-weight:800}
+.tab.on{background:linear-gradient(92deg,var(--acc1),var(--acc2));border:0;color:#fff}
+.view{display:none}.view.on{display:block}
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;text-align:left}
+.set{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:14px;padding:1rem}
+.set label{display:flex;justify-content:space-between;gap:1rem;align-items:center;font-weight:700}
+.set p{color:var(--mut);font-size:.82rem;line-height:1.45}
+.switch{position:relative;width:52px;height:28px;flex:0 0 auto}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;border-radius:999px;background:rgba(255,255,255,.16);transition:.2s;cursor:pointer}
+.slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s}
+.switch input:checked + .slider{background:linear-gradient(92deg,var(--acc1),var(--acc2))}
+.switch input:checked + .slider:before{transform:translateX(24px)}
+.beta{font-size:.68rem;color:#0b0b12;background:linear-gradient(92deg,#ffd166,var(--acc3));
+ border-radius:999px;padding:.12rem .5rem;font-weight:900}
+.bars{display:grid;gap:.45rem;margin-top:.8rem;text-align:left}
+.bar-row{display:grid;grid-template-columns:110px 1fr 52px;gap:.6rem;align-items:center;font-size:.8rem;color:var(--mut)}
+.bar-track{height:10px;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden}
+.bar-fill{height:100%;background:linear-gradient(92deg,var(--acc1),var(--acc2));border-radius:999px}
+.queue{text-align:left;color:var(--mut);font-size:.88rem}
+.queue li{margin:.35rem 0}
 @media(max-width:560px){.bar{flex-direction:column;border-radius:24px}
  .btn{width:100%}}
 </style></head><body>
@@ -190,15 +214,80 @@ input[type=range]{accent-color:var(--acc2)}
   <option value="recent">Più recenti</option><option value="duration">Durata</option>
  </select></label>
  <label>Qualità <select id="fQuality">
-  <option value="best">Best</option><option>1080</option><option>720</option>
+  <option value="best">Best</option><option value="4320">8K beta (4320p)</option><option>2160</option><option>1080</option><option>720</option>
   <option>480</option><option>360</option></select></label>
 </div>
+<nav class="tabs" role="tablist">
+ <button class="tab on" data-view="videos" onclick="showView('videos')">🎬 Video</button>
+ <button class="tab" data-view="images" onclick="showView('images')">🖼 Immagini</button>
+ <button class="tab" data-view="profiles" onclick="showView('profiles')">🧠 Profili</button>
+ <button class="tab" data-view="stats" onclick="showView('stats')">📊 Statistiche</button>
+ <button class="tab" data-view="settings" onclick="showView('settings')">⚙ Impostazioni</button>
+</nav>
 <main>
+ <section class="view on" id="view-videos">
  <p id="status"></p><div class="spinner" id="spin"></div>
  <div class="grid" id="grid"></div>
- <section class="panel" id="rlPanel" hidden>
-  <h2>🧠 Agente RL — sta imparando dai tuoi feedback</h2>
-  <div class="stats" id="rlStats"></div>
+ </section>
+ <section class="view" id="view-images">
+  <p id="imgStatus" style="color:var(--mut);text-align:center;margin-top:1.2rem">
+   Cerca immagini per nome di persona o soggetto: ranking RL + analisi pixel OpenCV.</p>
+  <form class="bar" id="imgForm" style="max-width:820px;margin:1rem auto">
+   <input type="search" id="imgQ" placeholder="Persona o soggetto…">
+   <button class="btn" type="submit">Cerca immagini</button></form>
+  <div class="grid" id="imgGrid"></div>
+ </section>
+ <section class="view" id="view-profiles">
+  <section class="panel"><h2>🧠 Profili di apprendimento</h2>
+   <p style="color:var(--mut)">Ogni profilo ha gusti separati per motore
+   (RL tabulare, DRL/DQN, PPO). Cambia profilo dalla barra sotto i risultati
+   o creane uno nuovo.</p><div id="profileList" class="queue"></div></section>
+ </section>
+ <section class="view" id="view-stats">
+  <section class="panel" id="rlPanel">
+   <h2>📊 Agente AI — statistiche e score</h2>
+   <div class="stats" id="rlStats"></div>
+   <h2 style="margin-top:1.4rem">Distribuzione score ultimi risultati</h2>
+   <div class="bars" id="scoreChart"></div>
+   <h2 style="margin-top:1.4rem">Coda download</h2>
+   <ul class="queue" id="dlQueue"><li>Nessun download in questa sessione.</li></ul>
+  </section>
+ </section>
+ <section class="view" id="view-settings">
+  <section class="panel" style="max-width:980px"><h2>⚙ Impostazioni</h2>
+   <div class="settings-grid">
+    <div class="set"><label>Anteprime inline
+     <span class="switch"><input type="checkbox" id="setPreview">
+     <span class="slider"></span></span></label>
+     <p>Bottone Anteprima sulle card con player inline. Se disattivato,
+     le card aprono solo il sito originale.</p></div>
+    <div class="set"><label>Scoring beta <span class="beta">BETA</span>
+     <span class="switch"><input type="checkbox" id="setScoring">
+     <span class="slider"></span></span></label>
+     <p>Motore più preciso: BM25, embedding hashing+cosine, cross-feature,
+     calibrazione sigmoidale e bonus di incertezza.</p></div>
+    <div class="set"><label>Download 8K <span class="beta">BETA</span>
+     <span class="switch"><input type="checkbox" id="set8k">
+     <span class="slider"></span></span></label>
+     <p>Qualità 4320p quando la sorgente la offre davvero, con verifica
+     OpenCV post-download (risoluzione reale e sospetto upscale).
+     Non crea 8K dal nulla.</p></div>
+    <div class="set"><label>Blur volti privacy
+     <span class="switch"><input type="checkbox" id="setBlur">
+     <span class="slider"></span></span></label>
+     <p>Segnala la sfocatura dei volti nell'analisi scena. Solo presenza,
+     mai identificazione.</p></div>
+    <div class="set"><label>Motore AI</label>
+     <p>RL tabulare classico, DRL (Deep Q-Network numpy) o PPO
+     (actor-critic con clipping e GAE).</p>
+     <select id="setEngine"><option value="rl">RL tabulare</option>
+      <option value="drl">DRL · DQN</option>
+      <option value="ppo">PPO · actor-critic</option></select></div>
+    <div class="set"><label>Provider di ricerca</label>
+     <p>Siti interrogati oltre YouTube.</p><div id="setProviders"></div></div>
+   </div>
+   <p id="setStatus" style="color:var(--mut)"></p>
+  </section>
  </section>
 </main>
 <div class="toolbar">
@@ -225,7 +314,7 @@ const fmtDur=s=>{if(!s)return"";s=+s;const h=Math.floor(s/3600),
  return h?h+":"+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")
  :m+":"+String(x).padStart(2,"0")};
 const fmtViews=v=>v?(v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v)+" views":"";
-let last=[],history=JSON.parse(localStorage.getItem("vtool-history")||"[]");
+let last=[],settings={},dlQueue=[],history=JSON.parse(localStorage.getItem("vtool-history")||"[]");
 const suggestions=["video ep 3","truck simulator gameplay","lofi beats",
  "documentario natura","tutorial python"];
 function renderChips(){
@@ -307,14 +396,19 @@ $("#f").addEventListener("submit",async e=>{
  finally{$("#spin").classList.remove("on");}
 });
 async function dl(i){const v=last[i];
+ dlQueue.unshift({title:v.title,state:"in corso…"});renderChart();
  $("#status").textContent="⬇ Download avviato: "+v.title;
  const r=await fetch("/api/download",{method:"POST",
   headers:{"Content-Type":"application/json"},
   body:JSON.stringify({url:v.url,quality:$("#fQuality").value,
    state:v.state_key,features:v.features,duration:v.duration})});
  const d=await r.json();
- $("#status").textContent=d.ok?"✅ Scaricato in "+d.out_dir:"❌ "+(d.error||"errore");
- loadStats();}
+ $("#status").textContent=d.ok?"✅ Scaricato in "+d.out_dir+
+  (d.verification?" · 🔎 "+d.verification.badge+" "+d.verification.width+"x"+d.verification.height:"")
+  :"❌ "+(d.error||"errore");
+ if(dlQueue[0]){dlQueue[0].state=d.ok?"completato":"errore";
+  dlQueue[0].badge=d.verification?d.verification.badge:"";}
+ renderChart();loadStats();}
 const FB_MSG={like:"👍 Grazie, ranking aggiornato subito",
  dislike:"👎 Segnato, simili scenderanno",favorite:"⭐ Canale preferito salvato",
  perfect:"🎯 Perfetto: segnale fortissimo registrato",
@@ -327,7 +421,82 @@ async function fb(i,event){const v=last[i];
    duration:v.duration,channel:v.channel})});
  $("#status").textContent=FB_MSG[event]||"Feedback registrato";
  loadStats();}
+function showView(name){
+ document.querySelectorAll(".view").forEach(el=>el.classList.toggle("on",el.id==="view-"+name));
+ document.querySelectorAll(".tab").forEach(el=>el.classList.toggle("on",el.dataset.view===name));
+ if(name==="stats"){loadStats();renderChart();}
+ if(name==="profiles")loadProfiles();
+}
+async function loadSettings(){
+ settings=await (await fetch("/api/settings")).json();
+ $("#setPreview").checked=!!settings.inline_preview;
+ $("#setScoring").checked=settings.scoring_engine==="beta";
+ $("#set8k").checked=!!settings.beta_8k;
+ $("#setBlur").checked=!!settings.blur_faces;
+ $("#setEngine").value=settings.rl_engine||"rl";
+ const all=["youtube","dailymotion","archive","commons","soundcloud"];
+ $("#setProviders").innerHTML=all.map(p=>`<label style="display:flex;gap:.5rem;justify-content:flex-start;font-weight:600">
+  <input type="checkbox" data-provider="${p}" ${settings.providers.includes(p)?"checked":""}> ${p}</label>`).join("");
+ document.querySelectorAll("[data-provider]").forEach(el=>
+  el.addEventListener("change",()=>{
+   const providers=[...document.querySelectorAll("[data-provider]:checked")].map(x=>x.dataset.provider);
+   saveSettings({providers});}));
+}
+async function saveSettings(patch){
+ settings=await (await fetch("/api/settings",{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)})).json();
+ $("#setStatus").textContent="✅ Impostazioni salvate: "+JSON.stringify(patch);
+}
+[["setPreview","inline_preview"],["setBlur","blur_faces"],["set8k","beta_8k"]]
+ .forEach(([id,key])=>$("#"+id).addEventListener("change",e=>
+  saveSettings({[key]:e.target.checked})));
+$("#setScoring").addEventListener("change",e=>
+ saveSettings({scoring_engine:e.target.checked?"beta":"stable"}));
+$("#setEngine").addEventListener("change",e=>
+ saveSettings({rl_engine:e.target.value}));
+function renderChart(){
+ const buckets=[0,0,0,0,0];
+ last.forEach(v=>buckets[Math.min(4,Math.floor(v.score*5))]++);
+ const max=Math.max(1,...buckets);
+ $("#scoreChart").innerHTML=buckets.map((n,i)=>`<div class="bar-row">
+  <span>${i*20}–${i*20+20}%</span><div class="bar-track">
+  <div class="bar-fill" style="width:${n/max*100}%"></div></div><b>${n}</b></div>`).join("");
+ $("#dlQueue").innerHTML=dlQueue.length?dlQueue.map(x=>
+  `<li>${esc(x.title)} — ${esc(x.state)}${x.badge?" · "+esc(x.badge):""}</li>`).join("")
+  :"<li>Nessun download in questa sessione.</li>";
+}
+$("#imgForm").addEventListener("submit",async e=>{
+ e.preventDefault();const q=$("#imgQ").value.trim();if(!q)return;
+ $("#imgStatus").textContent="Ricerca immagini + analisi pixel…";
+ try{
+  const d=await (await fetch("/api/images?q="+encodeURIComponent(q))).json();
+  const imgs=d.results||[];
+  $("#imgStatus").textContent=imgs.length+" immagini · ranking RL + OpenCV pixel"+
+   (d.errors&&Object.keys(d.errors).length?" · provider in errore: "+Object.keys(d.errors).join(", "):"");
+  $("#imgGrid").innerHTML=imgs.map((im,n)=>`<article class="card">
+   <div class="thumb"><img src="${esc(im.thumbnail||im.url)}" alt="" loading="lazy">
+   <span class="rank">${n+1}</span></div><div class="body">
+   <div class="title">${esc(im.title)}</div>
+   <div class="meta">${esc(im.source)} · ${im.width||"?"}x${im.height||"?"} · ${esc(im.license||"")}</div>
+   <div class="badges"><span class="badge ai">AI ${(im.score*100).toFixed(0)}%</span>
+   ${im.pixel&&im.pixel.faces?`<span class="badge yolo">👤 ${im.pixel.faces} volto/i</span>`:""}
+   ${im.pixel&&im.pixel.sharpness!=null?`<span class="badge">nitidezza ${(+im.pixel.sharpness).toFixed(0)}</span>`:""}
+   ${(im.detections||[]).length?`<span class="badge yolo">👁 ${[...new Set(im.detections.map(x=>x.label))].join(", ")}</span>`:""}
+   </div><div class="row">
+   <button class="ghost dl" onclick="dlImage(${n})">⬇ Scarica</button>
+   <a href="${esc(im.url)}" target="_blank" rel="noopener"><button class="ghost" type="button">Apri</button></a>
+   </div></div></article>`).join("");
+  window._imgs=imgs;
+ }catch(err){$("#imgStatus").textContent="Errore: "+err;}
+});
+async function dlImage(n){const im=window._imgs[n];
+ const d=await (await fetch("/api/images/download",{method:"POST",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(im)})).json();
+ $("#imgStatus").textContent=d.ok?"✅ Immagine salvata in "+d.path:"❌ "+(d.error||"errore");}
 function preview(i){const v=last[i];
+ if(settings.inline_preview===false){
+  $("#status").textContent="Anteprime inline disattivate nelle Impostazioni ⚙";
+  return;}
  $("#modalTitle").textContent=v.title;
  let html="";
  if(v.embed_url)html=`<iframe src="${esc(v.embed_url)}?autoplay=1&rel=0"
@@ -351,7 +520,9 @@ async function fbSilent(i,event){const v=last[i];if(!v)return;
 async function loadProfiles(){
  const d=await (await fetch("/api/profiles")).json();
  $("#profile").innerHTML=d.profiles.map(p=>
-  `<option value="${esc(p.name)}" ${p.active?"selected":""}>${esc(p.name)} (${p.feedback})</option>`).join("");}
+  `<option value="${esc(p.name)}" ${p.active?"selected":""}>${esc(p.name)} (${p.feedback})</option>`).join("");
+ $("#profileList").innerHTML=d.profiles.map(p=>
+  `<div>${p.active?"▶":"·"} <b>${esc(p.name)}</b> — ${p.feedback} feedback</div>`).join("");}
 $("#profile").addEventListener("change",async e=>{
  await fetch("/api/profiles",{method:"POST",
   headers:{"Content-Type":"application/json"},
@@ -376,16 +547,17 @@ async function resetRL(){if(!confirm("Azzerare tutto l'apprendimento del profilo
 async function loadStats(){
  try{const s=await (await fetch("/api/stats")).json();
   $("#rlPanel").hidden=false;
-  $("#rlStats").innerHTML=[
-   [s.feedback_totali,"feedback ricevuti"],
-   [s.stati_appresi,"contesti appresi"],
-   [s.reward_media,"reward media"],
-   [s.replay_buffer,"experience replay"],
-   [s.epsilon,"esplorazione ε"],
-  ].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+  const rows=s.feedback_totali!=null?[
+   [s.feedback_totali,"feedback ricevuti"],[s.stati_appresi,"contesti appresi"],
+   [s.reward_media,"reward media"],[s.replay_buffer,"experience replay"],
+   [s.epsilon,"esplorazione ε"]]
+   :Object.entries(s).filter(([,v])=>typeof v!=="object").slice(0,8)
+     .map(([k,v])=>[typeof v==="number"?+v.toFixed(3):v,k]);
+  $("#rlStats").innerHTML=rows.map(([v,l])=>
+   `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
  }catch(e){}
 }
-loadStats();loadProfiles();
+loadStats();loadProfiles();loadSettings();
 </script></body></html>
 """
 
@@ -400,7 +572,21 @@ def _payload(results: list[VideoResult]) -> list[dict]:
     return out
 
 
-def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
+def make_handler(bandit, out_dir: str, use_vision: bool):
+    state = {"agent": bandit}
+
+    def agent():
+        return state["agent"]
+
+    def refresh_agent():
+        s = load_settings()
+        if s.rl_engine in ("drl", "ppo"):
+            from .drl import make_agent
+            state["agent"] = make_agent(s.rl_engine,
+                                        profile=get_active_profile())
+        elif not isinstance(state["agent"], ContextualBandit):
+            state["agent"] = ContextualBandit()
+        return state["agent"]
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # silenzioso
             pass
@@ -430,16 +616,33 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
             elif parsed.path == "/api/search":
                 q = parse_qs(parsed.query).get("q", [""])[0]
                 try:
-                    results = rank(search(q, limit=24), q, bandit)
+                    s = load_settings()
+                    results = rank(search(q, limit=24, sites=s.providers),
+                                   q, refresh_agent(),
+                                   engine=s.scoring_engine)
                     if use_vision:
                         from .vision import enrich_results
                         enrich_results(results, query=q)
-                        results = rank(results, q, bandit)
+                        results = rank(results, q, agent(), engine=s.scoring_engine)
                     self._json({"query": q, "results": _payload(results)})
                 except Exception as exc:
                     self._json({"error": str(exc), "results": []}, 500)
             elif parsed.path in ("/api/stats", "/api/rl"):
-                self._json(bandit.stats())
+                self._json(refresh_agent().stats())
+            elif parsed.path == "/api/settings":
+                self._json(load_settings().to_dict())
+            elif parsed.path == "/api/images":
+                q = parse_qs(parsed.query).get("q", [""])[0]
+                try:
+                    from .images import search_images, rank_images
+                    images, errors = search_images(q, limit=24)
+                    ag = refresh_agent()
+                    predict = getattr(ag, "predict_features", None)
+                    images = rank_images(images, q, agent_predict=predict)
+                    self._json({"query": q, "errors": errors,
+                                "results": [i.to_dict() for i in images]})
+                except Exception as exc:
+                    self._json({"error": str(exc), "results": []}, 500)
             elif parsed.path == "/api/profiles":
                 self._json({"active": get_active_profile(),
                             "profiles": list_profiles()})
@@ -447,7 +650,8 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                 import tempfile, os
                 fd, tmp = tempfile.mkstemp(suffix=".json")
                 os.close(fd)
-                info = bandit.export_state(tmp)
+                info = (agent().export_state(tmp) if hasattr(agent(), 'export_state')
+                        else ContextualBandit().export_state(tmp))
                 body = open(tmp, "rb").read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -465,12 +669,31 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                 data = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
                 data = {}
-            if self.path == "/api/download":
+            if self.path == "/api/settings":
+                self._json(update_settings(data).to_dict())
+                refresh_agent()
+            elif self.path == "/api/images/download":
                 try:
+                    from .images import ImageResult, download_image
+                    img = ImageResult(**{k: v for k, v in data.items()
+                                         if k in ImageResult.__dataclass_fields__})
+                    path = download_image(img, out_dir + "/images")
+                    self._json({"ok": True, "path": str(path)})
+                except Exception as exc:
+                    self._json({"ok": False, "error": str(exc)}, 500)
+            elif self.path == "/api/download":
+                try:
+                    s = load_settings()
                     res = download(data.get("url", ""), out_dir=out_dir,
-                                   quality=data.get("quality", "best"))
+                                   quality=data.get("quality", "best"),
+                                   allow_8k=s.beta_8k, verify=s.beta_8k)
                     if data.get("state"):
-                        bandit.update(data["state"], event="download",
+                        ag = refresh_agent()
+                        if hasattr(ag, "update_features"):
+                            ag.update_features(data.get("features") or [],
+                                               event="download")
+                        else:
+                            ag.update(data["state"], event="download",
                                       features=data.get("features"),
                                       duration=data.get("duration"))
                     self._json({"ok": True, **res})
@@ -481,11 +704,16 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                 event = data.get("event") or (
                     "like" if float(data.get("reward", 0)) > 0 else "dislike")
                 channel = data.get("channel") or ""
-                if event == "block_channel":
-                    bandit.block_channel(channel)
-                elif event == "favorite":
-                    bandit.favorite_channel(channel)
-                q = bandit.update(state, event=event,
+                ag = refresh_agent()
+                if event == "block_channel" and hasattr(ag, "block_channel"):
+                    ag.block_channel(channel)
+                elif event == "favorite" and hasattr(ag, "favorite_channel"):
+                    ag.favorite_channel(channel)
+                if hasattr(ag, "update_features"):
+                    q = ag.update_features(data.get("features") or [],
+                                           event=event)
+                else:
+                    q = ag.update(state, event=event,
                                   features=data.get("features"),
                                   watch_seconds=data.get("watch_seconds"),
                                   duration=data.get("duration"))
@@ -497,15 +725,20 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                     create_profile(name)
                 else:
                     set_active_profile(name)
-                bandit.__init__(profile=get_active_profile())
+                state["agent"] = ContextualBandit(profile=get_active_profile())
+                refresh_agent()
                 self._json({"ok": True, "active": get_active_profile(),
                             "profiles": list_profiles()})
             elif self.path == "/api/intensity":
-                self._json({"ok": True,
-                            "intensity": bandit.set_intensity(
-                                float(data.get("value", 1.0)))})
+                ag = refresh_agent()
+                value = float(data.get("value", 1.0))
+                update_settings({"training_intensity": value})
+                self._json({"ok": True, "intensity":
+                            ag.set_intensity(value)
+                            if hasattr(ag, "set_intensity") else value})
             elif self.path == "/api/reset":
-                bandit.reset_learning()
+                (agent().reset_learning() if hasattr(agent(), 'reset_learning')
+                 else ContextualBandit().reset_learning())
                 self._json({"ok": True})
             else:
                 self._json({"error": "not found"}, 404)
