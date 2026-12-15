@@ -174,6 +174,12 @@ def cmd_stats(args) -> int:
 
 
 def main(argv=None) -> int:
+    # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(
         prog="vtool",
         description="Ricerca e download video intelligente: nome di una "
