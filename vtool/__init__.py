@@ -1,10 +1,12 @@
-"""VTool - ricerca e download video intelligente con AI.
+"""VTool - ricerca video e immagini intelligente con AI.
 
-Motore multi-sito basato su yt-dlp, ranking con fuzzy matching +
-agente RL (contextual bandit) che impara dai feedback, analisi visiva
-opzionale con OpenCV + YOLOv5 (oggetti generici COCO, nessun
-riconoscimento facciale).
+Provider multi-sito (YouTube, Dailymotion, Internet Archive,
+Wikimedia Commons, SoundCloud), ranking stable/beta, agenti
+RL/DRL/PPO che imparano dai feedback, analisi visiva OpenCV +
+YOLOv5 (oggetti e presenza volti, nessun riconoscimento facciale),
+ricerca immagini con analisi pixel, download fino a 8K beta
+verificato con OpenCV.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["__version__"]
