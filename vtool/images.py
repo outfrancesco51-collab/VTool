@@ -42,6 +42,8 @@ class ImageResult:
     score: float = 0.0
     pixel: dict = field(default_factory=dict)
     detections: list = field(default_factory=list)  # volti: solo presenza
+    matched_keywords: list = field(default_factory=list)
+    matched_entities: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -327,11 +329,17 @@ def rank_images(images: list[ImageResult], query: str,
     ``agent_predict(img)`` opzionale restituisce un bonus in [-1,1]
     (es. predizione dell'agente RL); eccezioni del predittore ignorate.
     """
-    tokens = set(re.findall(r"[a-z0-9]+", (query or "").lower()))
+    from .query import analyze_query, match_metadata
+    analysis = analyze_query(query or "")
+    tokens = set(analysis.expanded_terms)
     for img in images:
         haystack = f"{img.title} {img.author} {img.source}".lower()
         text = (sum(1 for t in tokens if t in haystack) / len(tokens)
                 if tokens else 0.0)
+        meta = match_metadata(analysis, img.title, img.author)
+        img.matched_keywords = meta["matched_keywords"]
+        img.matched_entities = meta["matched_entities"]
+        text = min(1.0, text + meta["keyword_bonus"])
         megapixels = ((img.width or 0) * (img.height or 0)) / 1e6
         resolution = min(1.0, math.log1p(megapixels) / math.log1p(12.0))
         lic = img.license.upper()
