@@ -405,3 +405,86 @@ class TestDRLPPO(unittest.TestCase):
                 self.assertIsInstance(before, float)
                 self.assertIsInstance(after, float)
                 self.assertIn("engine", agent.stats())
+
+
+class TestQueryAnalysis(unittest.TestCase):
+    """Rilevamento avanzato parole chiave (v0.4.1), offline."""
+
+    def test_lyon_among_us_city_and_game(self):
+        from vtool.query import analyze_query
+        a = analyze_query("Lyon among us")
+        self.assertIn("Among Us", a.entity_values("gioco"))
+        self.assertIn("Lyon", a.entity_values("citta"))
+        texts = [v.text for v in a.variants]
+        self.assertTrue(any("Among Us" in t and "Lyon" in t
+                            for t in texts))
+
+    def test_video_gattini_split_and_synonyms(self):
+        from vtool.query import analyze_query, normalize_text, stem
+        self.assertEqual(normalize_text("video-gattini"), "video gattini")
+        self.assertEqual(normalize_text("AmongUs"), "among us")
+        self.assertEqual(stem("gattini"), stem("gatto"))
+        self.assertEqual(stem("video"), "video")
+        a = analyze_query("video-gattini")
+        self.assertEqual(a.keywords, ["video", "gattini"])
+        self.assertIn("kittens", a.synonyms["gattini"])
+        self.assertTrue(any("kittens" in v.text for v in a.variants))
+
+    def test_typo_correction_and_episode(self):
+        from vtool.query import analyze_query
+        a = analyze_query("amongs us gattni ep 3")
+        self.assertEqual(a.corrections.get("amongs"), "among")
+        self.assertIn("Among Us", a.entity_values("gioco"))
+        self.assertEqual(a.episode, 3)
+        b = analyze_query("Minecraft s01e02 parte 2 4k italiano 2024")
+        self.assertEqual((b.season, b.episode, b.part), (1, 2, 2))
+        self.assertEqual(b.quality, "2160p")
+        self.assertEqual(b.language, "it")
+        self.assertEqual(b.year, 2024)
+
+    def test_rrf_fusion_and_plan(self):
+        from vtool.query import (analyze_query, build_search_plan,
+                                 reciprocal_rank_fusion)
+        a = analyze_query("video-gattini")
+        plan = build_search_plan(a)
+        self.assertEqual(plan[0].number, 1)
+        self.assertTrue(plan[-1].dynamic)
+        r1 = [{"url": "u1"}, {"url": "u2"}, {"url": "u3"}]
+        r2 = [{"url": "u2"}, {"url": "u4"}]
+        fused = reciprocal_rank_fusion([(r1, 1.0), (r2, 0.85)])
+        self.assertEqual(fused[0]["url"], "u2")  # presente in entrambi
+        self.assertEqual(fused[0]["found_in_passes"], [1, 2])
+        self.assertGreater(fused[0]["rrf_score"], 0)
+
+    def test_deep_search_multipass_offline(self):
+        from vtool.core import VideoResult, search_deep
+        calls = []
+
+        def fake_search(q, limit, sites):
+            calls.append(q)
+            if "kittens" in q:
+                return [VideoResult(id="k1", title="Funny kittens video",
+                                    url="https://x/k1", channel="Cats")]
+            if "gattini" in q:
+                return [VideoResult(id="g1", title="Video gattini teneri",
+                                    url="https://x/g1", channel="Mici"),
+                        VideoResult(id="k1", title="Funny kittens video",
+                                    url="https://x/k1", channel="Cats")]
+            return [VideoResult(id="z1", title="Altro video",
+                                url="https://x/z1", channel="Varie")]
+
+        results = search_deep("video-gattini", limit=10,
+                              search_fn=fake_search)
+        self.assertGreaterEqual(len(calls), 2)       # multi-pass vero
+        urls = [r.url for r in results]
+        self.assertEqual(len(urls), len(set(urls)))  # deduplicati
+        top = results[0]
+        self.assertTrue(top.matched_keywords)
+        self.assertTrue(top.found_in_passes)
+
+    def test_settings_deep_defaults(self):
+        from vtool.settings import Settings
+        s = Settings.from_dict({"deep_search": False, "max_variants": 99})
+        self.assertFalse(s.deep_search)
+        self.assertEqual(s.max_variants, 16)
+        self.assertTrue(Settings().deep_search)
