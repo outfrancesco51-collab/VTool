@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VTool — ricerca video intelligente con AI</title>
+<meta name="description" content="VTool: scrivi il nome di una persona, un canale o le parole chiave di un video. Cerca su più siti, classifica con RL + OpenCV + YOLOv5 e scarica.">
+<style>
+:root{--bg:#0a0a0a;--fg:#f5f5f5;--mut:#9a9a9a;--card:#141414;--line:#2a2a2a}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);
+font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.6}
+a{color:var(--fg)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 1.2rem}
+nav{display:flex;justify-content:space-between;align-items:center;padding:1.2rem 0}
+.logo{font-size:1.5rem;font-weight:800;letter-spacing:.03em}
+.logo span{background:var(--fg);color:var(--bg);padding:0 .35em;border-radius:.15em}
+nav .links a{color:var(--mut);text-decoration:none;margin-left:1.4rem}
+nav .links a:hover{color:var(--fg)}
+.hero{text-align:center;padding:4.5rem 0 3rem}
+.hero h1{font-size:clamp(2.4rem,6vw,4rem);line-height:1.1;margin:0 0 1rem}
+.hero p{color:var(--mut);font-size:1.15rem;max-width:680px;margin:0 auto 2rem}
+.btn{display:inline-block;padding:.9rem 1.8rem;border-radius:999px;font-weight:700;
+text-decoration:none;border:1px solid var(--fg)}
+.btn.solid{background:var(--fg);color:var(--bg)}
+.btn.ghost{color:var(--fg);margin-left:.6rem}
+.searchdemo{max-width:640px;margin:2.6rem auto 0;background:var(--card);
+border:1px solid var(--line);border-radius:999px;padding:.9rem 1.4rem;
+color:var(--mut);text-align:left}
+.searchdemo b{color:var(--fg)}
+section{padding:3rem 0;border-top:1px solid var(--line)}
+h2{font-size:1.9rem;margin:0 0 1.4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.4rem}
+.card h3{margin:.2rem 0 .6rem}.card p{color:var(--mut);margin:0}
+.icon{font-size:1.8rem}
+pre{background:#000;border:1px solid var(--line);border-radius:14px;
+padding:1.1rem 1.3rem;overflow-x:auto;font-size:.92rem}
+code{font-family:ui-monospace,Consolas,monospace}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid var(--line);padding:.7rem .9rem;text-align:left}
+th{background:var(--card)}td{color:var(--mut)}td:first-child{color:var(--fg);font-weight:650}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;
+padding:1rem 1.3rem;margin-bottom:.8rem}
+summary{cursor:pointer;font-weight:650}
+details p{color:var(--mut)}
+footer{border-top:1px solid var(--line);color:var(--mut);
+padding:2.2rem 0;text-align:center;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <div class="logo">V<span>Tool</span></div>
+  <div class="links">
+    <a href="#feature">Funzionalità</a><a href="#ai">AI</a>
+    <a href="#install">Installazione</a><a href="#faq">FAQ</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <h1>Scrivi un nome.<br>VTool trova i video.</h1>
+  <p>Nome di una persona, di un canale o parole chiave di un video:
+  VTool cerca su più siti, classifica i risultati con Reinforcement
+  Learning, OpenCV e YOLOv5, e scarica quello che vuoi.</p>
+  <a class="btn solid" href="#install">Inizia ora</a>
+  <a class="btn ghost" href="#feature">Scopri di più</a>
+  <div class="searchdemo">🔎&nbsp; <b>video ep 3</b> &nbsp;·&nbsp; nome persona &nbsp;·&nbsp; nome canale…</div>
+</header>
+
+<section id="feature">
+  <h2>Funzionalità</h2>
+  <div class="grid">
+    <div class="card"><div class="icon">🔎</div><h3>Ricerca multi-sito</h3>
+      <p>Motore yt-dlp: ricerca testuale e URL diretti di centinaia di
+      siti video, risultati aggregati e deduplicati.</p></div>
+    <div class="card"><div class="icon">📺</div><h3>Trova il canale</h3>
+      <p>Dal nome di una persona individua il canale più probabile e i
+      suoi video recenti, con punteggio di corrispondenza.</p></div>
+    <div class="card"><div class="icon">🧠</div><h3>Ranking che impara</h3>
+      <p>Un agente RL osserva cosa scarichi e cosa valuti 👍/👎 e
+      riordina i risultati secondo i tuoi gusti, sessione dopo sessione.</p></div>
+    <div class="card"><div class="icon">👁️</div><h3>Visione YOLOv5</h3>
+      <p>OpenCV + YOLOv5 analizzano le thumbnail e rilevano oggetti
+      generici COCO come segnale di rilevanza. Mai riconoscimento facciale.</p></div>
+    <div class="card"><div class="icon">⬇️</div><h3>Download flessibile</h3>
+      <p>Qualità fino a 1080p+, solo audio MP3, sottotitoli IT/EN,
+      playlist e canali interi con limite.</p></div>
+    <div class="card"><div class="icon">🌐</div><h3>Web UI locale</h3>
+      <p>Interfaccia nera/bianca nel browser: ricerca, griglia con
+      thumbnail, download e feedback per l'agente RL. Zero dipendenze.</p></div>
+  </div>
+</section>
+
+<section id="ai">
+  <h2>Come funziona l'AI</h2>
+  <table>
+    <tr><th>Componente</th><th>Ruolo</th></tr>
+    <tr><td>Fuzzy matching</td><td>Copertura token, somiglianza sequenziale,
+      bonus canale ed episodio: quanto un risultato corrisponde alla query.</td></tr>
+    <tr><td>Agente RL</td><td>Contextual bandit con Q-learning + generalizzazione lineare + replay tabulare,
+      implementato da zero. Il contesto (match, popolarità, durata,
+      piattaforma) viene premiato o punito dai tuoi feedback.</td></tr>
+    <tr><td>OpenCV + YOLOv5</td><td>Rileva oggetti COCO generici nelle
+      thumbnail. Soggetti chiari = punteggio più alto. Nessuna
+      identificazione di persone.</td></tr>
+  </table>
+</section>
+
+<section id="install">
+  <h2>Installazione e uso</h2>
+  <pre><code>git clone https://github.com/outfrancesco51-collab/VTool.git
+cd VTool
+pip install -r requirements.txt
+
+python -m vtool search "video ep 3" --pick
+python -m vtool channel "nome canale"
+python -m vtool web        # interfaccia web locale
+python -m vtool doctor
+python -m vtool stats     # diagnostica</code></pre>
+  <p style="color:var(--mut)">Visione artificiale opzionale:
+  <code>pip install opencv-python numpy torch</code>, poi aggiungi
+  <code>--vision</code> alla ricerca.</p>
+</section>
+
+<section id="faq">
+  <h2>FAQ</h2>
+  <details><summary>Quali siti supporta?</summary>
+    <p>La ricerca testuale usa YouTube; gli URL diretti funzionano con
+    centinaia di siti supportati da yt-dlp (Vimeo, Twitch, TikTok,
+    Dailymotion, archive.org e molti altri).</p></details>
+  <details><summary>L'agente RL dove salva i dati?</summary>
+    <p>Solo in locale, in <code>~/.vtool/rl_state.json</code>. Nessun
+    server, nessun account, nessuna telemetria.</p></details>
+  <details><summary>YOLOv5 riconosce le persone?</summary>
+    <p>No: rileva solo categorie generiche ("c'è una persona", "c'è
+    un'auto"). Nessun riconoscimento facciale, nessuna identità.</p></details>
+  <details><summary>Posso scaricare qualsiasi video?</summary>
+    <p>Scarica solo contenuti di cui hai i diritti o con licenza
+    libera, rispettando i Termini di Servizio dei siti e il copyright.</p></details>
+</section>
+
+<footer>
+  VTool — open source, licenza MIT. Non affiliato a YouTube o Google.<br>
+  Scarica solo contenuti di cui hai i diritti o con licenza libera.
+</footer>
+</div>
+</body>
+</html>
