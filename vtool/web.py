@@ -1,0 +1,375 @@
+"""Interfaccia web locale di VTool (solo stdlib, zero dipendenze).
+
+UI moderna dark glassmorphism: hero con gradienti animati, ricerca
+con suggerimenti e cronologia, filtri piattaforma/durata, ordinamento,
+card con thumbnail, badge AI score / bonus RL / detection YOLOv5,
+download e feedback che alimentano l'agente RL, pannello statistiche
+dell'agente. Server su 127.0.0.1, pensato per uso locale.
+"""
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+from .core import search, rank, download, record_feedback, VideoResult
+from .rl import ContextualBandit
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VTool — ricerca video intelligente</title>
+<style>
+:root{
+ --bg:#07070c;--fg:#f4f4f8;--mut:#a2a2b8;--line:rgba(255,255,255,.12);
+ --glass:rgba(255,255,255,.06);--glass2:rgba(255,255,255,.10);
+ --acc1:#7c5cff;--acc2:#00d4ff;--acc3:#ff5c8a;--ok:#2ee6a8;--bad:#ff6b6b;
+ --radius:18px;--shadow:0 18px 50px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);min-height:100vh;
+ font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ overflow-x:hidden}
+.aurora{position:fixed;inset:-30%;z-index:-1;filter:blur(90px);opacity:.55;
+ background:
+  radial-gradient(38% 38% at 22% 28%,var(--acc1),transparent 70%),
+  radial-gradient(34% 34% at 78% 20%,var(--acc2),transparent 70%),
+  radial-gradient(36% 36% at 55% 85%,var(--acc3),transparent 70%);
+ animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(-2%,-1%) rotate(0deg)}
+ to{transform:translate(2%,2%) rotate(6deg)}}
+header{padding:3.2rem 1.2rem .6rem;text-align:center}
+.logo{font-size:clamp(2.6rem,7vw,4.2rem);font-weight:900;letter-spacing:.02em;
+ margin:0;background:linear-gradient(92deg,#fff,var(--acc2),var(--acc1),var(--acc3));
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);max-width:680px;margin:.7rem auto 0;line-height:1.55}
+.pills{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
+.pill{font-size:.78rem;color:var(--mut);border:1px solid var(--line);
+ background:var(--glass);backdrop-filter:blur(12px);padding:.32rem .8rem;
+ border-radius:999px}
+.searchwrap{max-width:820px;margin:1.8rem auto 0;padding:0 1rem}
+.bar{display:flex;gap:.6rem;background:var(--glass);border:1px solid var(--line);
+ border-radius:999px;padding:.45rem;backdrop-filter:blur(18px);
+ box-shadow:var(--shadow);transition:border-color .2s,box-shadow .2s}
+.bar:focus-within{border-color:var(--acc2);
+ box-shadow:0 0 0 3px rgba(0,212,255,.18),var(--shadow)}
+.bar input{flex:1;background:transparent;border:0;outline:none;color:var(--fg);
+ font-size:1.08rem;padding:.6rem 1rem;min-width:0}
+.bar input::placeholder{color:var(--mut)}
+.btn{border:0;cursor:pointer;font-weight:800;border-radius:999px;
+ padding:.85rem 1.7rem;color:#fff;font-size:1rem;
+ background:linear-gradient(92deg,var(--acc1),var(--acc2));
+ transition:transform .15s,filter .15s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.12)}
+.btn:active{transform:translateY(0)}
+.chips{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:center;
+ margin-top:.9rem}
+.chip{cursor:pointer;font-size:.82rem;color:var(--fg);background:var(--glass);
+ border:1px solid var(--line);border-radius:999px;padding:.35rem .85rem;
+ transition:background .15s,transform .15s}
+.chip:hover{background:var(--glass2);transform:translateY(-1px)}
+.controls{max-width:1180px;margin:1.4rem auto 0;padding:0 1rem;display:none;
+ gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:center}
+.controls.on{display:flex}
+.controls label{color:var(--mut);font-size:.85rem}
+select{background:var(--glass);color:var(--fg);border:1px solid var(--line);
+ border-radius:999px;padding:.5rem .9rem;backdrop-filter:blur(12px);outline:none}
+select option{background:#14141f}
+main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
+#status{color:var(--mut);text-align:center;min-height:1.5em;margin:1.2rem 0 0}
+.spinner{width:44px;height:44px;margin:2.2rem auto;border-radius:50%;
+ border:4px solid var(--line);border-top-color:var(--acc2);
+ animation:spin .8s linear infinite;display:none}
+.spinner.on{display:block}@keyframes spin{to{transform:rotate(360deg)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));
+ gap:1.1rem;margin-top:1.2rem}
+.card{background:var(--glass);border:1px solid var(--line);
+ border-radius:var(--radius);overflow:hidden;backdrop-filter:blur(16px);
+ box-shadow:var(--shadow);animation:rise .45s ease both;
+ transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.28)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1}}
+.thumb{position:relative;aspect-ratio:16/9;background:#000}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dur{position:absolute;right:.55rem;bottom:.55rem;background:rgba(0,0,0,.78);
+ padding:.12rem .5rem;border-radius:.45rem;font-size:.78rem;font-weight:700}
+.rank{position:absolute;left:.55rem;top:.55rem;width:2rem;height:2rem;
+ display:grid;place-items:center;border-radius:50%;font-weight:900;
+ background:linear-gradient(135deg,var(--acc1),var(--acc2));color:#fff}
+.body{padding:1rem}
+.title{font-weight:700;line-height:1.38;min-height:2.75em;
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+ overflow:hidden}
+.meta{color:var(--mut);font-size:.85rem;margin:.5rem 0 .7rem;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badges{display:flex;gap:.4rem;flex-wrap:wrap}
+.badge{font-size:.74rem;font-weight:700;border-radius:999px;
+ padding:.22rem .6rem;border:1px solid var(--line);color:var(--mut)}
+.badge.ai{color:#fff;border:0;background:linear-gradient(92deg,var(--acc1),var(--acc3))}
+.badge.rl{color:var(--ok);border-color:rgba(46,230,168,.4)}
+.badge.rl.neg{color:var(--bad);border-color:rgba(255,107,107,.4)}
+.badge.yolo{color:var(--acc2);border-color:rgba(0,212,255,.4)}
+.row{display:flex;gap:.5rem;margin-top:.9rem}
+.ghost{flex:1;cursor:pointer;background:var(--glass2);color:var(--fg);
+ border:1px solid var(--line);border-radius:999px;padding:.6rem .5rem;
+ font-weight:700;transition:background .15s,transform .15s}
+.ghost:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
+.ghost.dl{background:linear-gradient(92deg,var(--acc1),var(--acc2));
+ border:0;color:#fff}
+.ghost.small{flex:0 0 auto;padding:.6rem .85rem}
+.panel{max-width:820px;margin:2.4rem auto 0;padding:1.2rem 1.4rem;
+ background:var(--glass);border:1px solid var(--line);
+ border-radius:var(--radius);backdrop-filter:blur(16px)}
+.panel h2{margin:.1rem 0 .8rem;font-size:1.05rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+ gap:.8rem}
+.stat{background:rgba(0,0,0,.28);border:1px solid var(--line);
+ border-radius:14px;padding:.8rem;text-align:center}
+.stat b{display:block;font-size:1.45rem}
+.stat span{color:var(--mut);font-size:.78rem}
+footer{color:var(--mut);text-align:center;padding:2.4rem 1rem;font-size:.85rem}
+@media(max-width:560px){.bar{flex-direction:column;border-radius:24px}
+ .btn{width:100%}}
+</style></head><body>
+<div class="aurora"></div>
+<header>
+ <h1 class="logo">VTool</h1>
+ <p class="sub">Scrivi il nome di una <b>persona</b>, un <b>canale</b> o le
+ parole chiave di un video (es. <i>video ep 3</i>): VTool cerca su più siti,
+ classifica con <b>Reinforcement Learning</b>, <b>OpenCV</b> e <b>YOLOv5</b>,
+ e scarica.</p>
+ <div class="pills"><span class="pill">🧠 RL che impara dai tuoi gusti</span>
+ <span class="pill">👁 OpenCV + YOLOv5</span>
+ <span class="pill">🌍 Centinaia di siti</span>
+ <span class="pill">⬇ Qualità fino a 1080p+</span></div>
+</header>
+<div class="searchwrap">
+ <form class="bar" id="f">
+  <input type="search" id="q" autofocus autocomplete="off"
+   placeholder="Persona, canale o parole chiave…">
+  <button class="btn" type="submit">Cerca</button>
+ </form>
+ <div class="chips" id="chips"></div>
+</div>
+<div class="controls" id="controls">
+ <label>Piattaforma <select id="fPlatform"><option value="">Tutte</option></select></label>
+ <label>Durata <select id="fDur">
+  <option value="">Qualsiasi</option><option value="short">Short &lt; 1 min</option>
+  <option value="mid">1–10 min</option><option value="long">10–60 min</option>
+  <option value="xl">Oltre 1 ora</option></select></label>
+ <label>Ordina <select id="fSort">
+  <option value="ai">AI score</option><option value="views">Visualizzazioni</option>
+  <option value="recent">Più recenti</option><option value="duration">Durata</option>
+ </select></label>
+ <label>Qualità <select id="fQuality">
+  <option value="best">Best</option><option>1080</option><option>720</option>
+  <option>480</option><option>360</option></select></label>
+</div>
+<main>
+ <p id="status"></p><div class="spinner" id="spin"></div>
+ <div class="grid" id="grid"></div>
+ <section class="panel" id="rlPanel" hidden>
+  <h2>🧠 Agente RL — sta imparando dai tuoi feedback</h2>
+  <div class="stats" id="rlStats"></div>
+ </section>
+</main>
+<footer>Scarica solo contenuti di cui hai i diritti o con licenza libera.
+Rispetta i Termini di Servizio dei siti e il copyright.</footer>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"}[c]));
+const fmtDur=s=>{if(!s)return"";s=+s;const h=Math.floor(s/3600),
+ m=Math.floor(s%3600/60),x=s%60;
+ return h?h+":"+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")
+ :m+":"+String(x).padStart(2,"0")};
+const fmtViews=v=>v?(v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":v)+" views":"";
+let last=[],history=JSON.parse(localStorage.getItem("vtool-history")||"[]");
+const suggestions=["video ep 3","truck simulator gameplay","lofi beats",
+ "documentario natura","tutorial python"];
+function renderChips(){
+ const items=[...new Set([...history.slice(0,4),...suggestions])].slice(0,7);
+ $("#chips").innerHTML=items.map(q=>
+  `<button class="chip" type="button" onclick="quick(this)">${esc(q)}</button>`).join("");
+}
+function quick(el){$("#q").value=el.textContent;$("#f").requestSubmit();}
+renderChips();
+function visible(){
+ let out=last.map((v,i)=>({...v,_i:i}));
+ const p=$("#fPlatform").value,d=$("#fDur").value,s=$("#fSort").value;
+ if(p)out=out.filter(v=>v.platform===p);
+ if(d)out=out.filter(v=>{const x=v.duration||0;
+  return d==="short"?x&&x<60:d==="mid"?x>=60&&x<600:
+   d==="long"?x>=600&&x<3600:x>=3600;});
+ if(s==="views")out.sort((a,b)=>(b.views||0)-(a.views||0));
+ else if(s==="recent")out.sort((a,b)=>(b.upload_date||"").localeCompare(a.upload_date||""));
+ else if(s==="duration")out.sort((a,b)=>(a.duration||0)-(b.duration||0));
+ else out.sort((a,b)=>b.score-a.score);
+ return out;
+}
+function render(){
+ const items=visible();
+ $("#grid").innerHTML=items.map((v,n)=>`<article class="card"
+   style="animation-delay:${Math.min(n*45,450)}ms">
+  <div class="thumb">${v.thumbnail?`<img src="${esc(v.thumbnail)}" alt="" loading="lazy">`:""}
+   <span class="rank">${n+1}</span>
+   ${v.duration?`<span class="dur">${fmtDur(v.duration)}</span>`:""}</div>
+  <div class="body"><div class="title">${esc(v.title)}</div>
+  <div class="meta">${esc(v.channel)} · ${fmtViews(v.views)} · ${esc(v.platform)}</div>
+  <div class="badges">
+   <span class="badge ai">AI ${(v.score*100).toFixed(0)}%</span>
+   ${v.rl_bonus?`<span class="badge rl ${v.rl_bonus<0?"neg":""}">RL ${v.rl_bonus>0?"+":""}${(v.rl_bonus*100).toFixed(1)}</span>`:""}
+   ${v.detections&&v.detections.length?`<span class="badge yolo">👁 ${[...new Set(v.detections.map(d=>d.label))].join(", ")}</span>`:""}
+  </div>
+  <div class="row">
+   <button class="ghost dl" onclick="dl(${v._i})">⬇ Scarica</button>
+   <button class="ghost small" title="Mi piace" onclick="fb(${v._i},'like')">👍</button>
+   <button class="ghost small" title="Non mi piace" onclick="fb(${v._i},'dislike')">👎</button>
+   <a href="${esc(v.url)}" target="_blank" rel="noopener">
+    <button class="ghost small" type="button">Apri</button></a>
+  </div></div></article>`).join("");
+ $("#status").textContent=items.length?
+  items.length+" risultati · ordinati dall'AI secondo i tuoi gusti":
+  "Nessun risultato con questi filtri";
+}
+["fPlatform","fDur","fSort"].forEach(id=>
+ $("#"+id).addEventListener("change",render));
+$("#f").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const q=$("#q").value.trim(); if(!q)return;
+ history=[q,...history.filter(x=>x!==q)].slice(0,8);
+ localStorage.setItem("vtool-history",JSON.stringify(history));renderChips();
+ $("#status").textContent="Ricerca in corso su più siti…";
+ $("#spin").classList.add("on");$("#grid").innerHTML="";
+ try{
+  const r=await fetch("/api/search?q="+encodeURIComponent(q));
+  const data=await r.json(); last=data.results||[];
+  const plats=[...new Set(last.map(v=>v.platform))];
+  $("#fPlatform").innerHTML='<option value="">Tutte</option>'+
+   plats.map(p=>`<option>${esc(p)}</option>`).join("");
+  $("#controls").classList.toggle("on",last.length>0);
+  render(); loadStats();
+ }catch(err){$("#status").textContent="Errore: "+err;}
+ finally{$("#spin").classList.remove("on");}
+});
+async function dl(i){const v=last[i];
+ $("#status").textContent="⬇ Download avviato: "+v.title;
+ const r=await fetch("/api/download",{method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({url:v.url,quality:$("#fQuality").value,
+   state:v.state_key,features:v.features,duration:v.duration})});
+ const d=await r.json();
+ $("#status").textContent=d.ok?"✅ Scaricato in "+d.out_dir:"❌ "+(d.error||"errore");
+ loadStats();}
+async function fb(i,event){const v=last[i];
+ await fetch("/api/feedback",{method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({state:v.state_key,event,features:v.features,
+   duration:v.duration})});
+ $("#status").textContent=event==="like"?
+  "👍 Grazie, l'agente RL ha imparato":"👎 Segnato, l'agente RL si adatta";
+ loadStats();}
+async function loadStats(){
+ try{const s=await (await fetch("/api/stats")).json();
+  $("#rlPanel").hidden=false;
+  $("#rlStats").innerHTML=[
+   [s.feedback_totali,"feedback ricevuti"],
+   [s.stati_appresi,"contesti appresi"],
+   [s.reward_media,"reward media"],
+   [s.replay_buffer,"experience replay"],
+   [s.epsilon,"esplorazione ε"],
+  ].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+ }catch(e){}
+}
+loadStats();
+</script></body></html>
+"""
+
+
+def _payload(results: list[VideoResult]) -> list[dict]:
+    out = []
+    for r in results:
+        d = r.to_dict()
+        d["state_key"] = r.state_key
+        d["features"] = r.features().as_list()
+        out.append(d)
+    return out
+
+
+def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # silenzioso
+            pass
+
+        def _send(self, body: bytes, content_type: str, code: int = 200):
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, obj, code: int = 200):
+            self._send(json.dumps(obj, ensure_ascii=False).encode(),
+                       "application/json; charset=utf-8", code)
+
+        def do_GET(self):
+            parsed = urlparse(self.path)
+            if parsed.path == "/":
+                self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif parsed.path == "/api/search":
+                q = parse_qs(parsed.query).get("q", [""])[0]
+                try:
+                    results = rank(search(q, limit=24), q, bandit)
+                    if use_vision:
+                        from .vision import enrich_results
+                        enrich_results(results, query=q)
+                        results = rank(results, q, bandit)
+                    self._json({"query": q, "results": _payload(results)})
+                except Exception as exc:
+                    self._json({"error": str(exc), "results": []}, 500)
+            elif parsed.path in ("/api/stats", "/api/rl"):
+                self._json(bandit.stats())
+            else:
+                self._json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                data = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                data = {}
+            if self.path == "/api/download":
+                try:
+                    res = download(data.get("url", ""), out_dir=out_dir,
+                                   quality=data.get("quality", "best"))
+                    if data.get("state"):
+                        bandit.update(data["state"], event="download",
+                                      features=data.get("features"),
+                                      duration=data.get("duration"))
+                    self._json({"ok": True, **res})
+                except Exception as exc:
+                    self._json({"ok": False, "error": str(exc)}, 500)
+            elif self.path == "/api/feedback":
+                state = data.get("state") or "web"
+                event = data.get("event") or (
+                    "like" if float(data.get("reward", 0)) > 0 else "dislike")
+                q = bandit.update(state, event=event,
+                                  features=data.get("features"),
+                                  watch_seconds=data.get("watch_seconds"),
+                                  duration=data.get("duration"))
+                self._json({"ok": True, "q": q})
+            else:
+                self._json({"error": "not found"}, 404)
+
+    return Handler
+
+
+def serve(port: int = 8765, out_dir: str = "downloads",
+          use_vision: bool = False) -> None:
+    bandit = ContextualBandit()
+    server = ThreadingHTTPServer(("127.0.0.1", port),
+                                 make_handler(bandit, out_dir, use_vision))
+    print(f"VTool web su http://127.0.0.1:{port}  (Ctrl+C per uscire)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
