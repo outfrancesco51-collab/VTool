@@ -9,3 +9,8 @@ yt-dlp>=2024.8.6
 # opencv-python>=4.8
 # numpy>=1.26
 # torch>=2.0          # YOLOv5 via torch.hub ultralytics/yolov5
+# --- DRL/PPO (opzionale, leggero) -------------------------------------
+# Gli agenti DQN e PPO di vtool/drl.py sono scritti da zero in numpy
+# puro (MLP con backprop manuale, replay, GAE): basta numpy, niente
+# torch obbligatorio. Senza numpy, fallback automatico al RL tabulare.
+# numpy>=1.26
