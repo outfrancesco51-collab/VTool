@@ -1,4 +1,5 @@
-"""CLI di VTool: search, channel, download, web, doctor, stats.
+"""CLI di VTool: search, channel, download, web, doctor, stats,
+profiles, export-rl, import-rl, train, scene, preview.
 
 Esempi:
   python -m vtool search "video ep 3"
@@ -14,8 +15,15 @@ import argparse
 import sys
 
 from . import __version__
-from .core import search, rank, find_channel, download, record_feedback
-from .rl import ContextualBandit
+from .core import (search, rank, find_channel, download, record_feedback,
+                   explain_score)
+from .rl import (ContextualBandit, list_profiles, create_profile,
+                 delete_profile, set_active_profile, get_active_profile)
+
+
+def _bandit(args) -> ContextualBandit:
+    profile = getattr(args, "profile", None)
+    return ContextualBandit(profile=profile) if profile else ContextualBandit()
 
 
 def _fmt_duration(seconds) -> str:
@@ -50,7 +58,7 @@ def _print_results(results) -> None:
 
 
 def cmd_search(args) -> int:
-    bandit = ContextualBandit()
+    bandit = _bandit(args)
     query = " ".join(args.query)
     print(f"🔎 Cerco “{query}” su più siti…")
     results = rank(search(query, limit=args.limit), query, bandit)
@@ -69,6 +77,10 @@ def cmd_search(args) -> int:
         print("Nessun risultato trovato.")
         return 1
     _print_results(results)
+    if args.explain:
+        print("\n🧮 Scomposizione matematica dello score:")
+        for i, r in enumerate(results, 1):
+            print(f"{i:>2}. {explain_score(r)}")
     if args.pick:
         choice = input("\nNumero da scaricare (invio per uscire): ").strip()
         if choice.isdigit() and 1 <= int(choice) <= len(results):
@@ -102,7 +114,7 @@ def cmd_channel(args) -> int:
 
 
 def cmd_download(args) -> int:
-    bandit = ContextualBandit()
+    bandit = _bandit(args)
 
     def hook(d):
         if d.get("status") == "downloading":
@@ -135,7 +147,7 @@ def cmd_doctor(args) -> int:
     vis = available()
     print(f"  OpenCV      {'✅' if vis['opencv'] else '— opzionale: pip install opencv-python'}")
     print(f"  torch/YOLOv5{'✅' if vis['yolov5'] else ' — opzionale: pip install torch'}")
-    stats = ContextualBandit().stats()
+    stats = _bandit(args).stats()
     print(f"  Agente RL   {stats['stati_appresi']} contesti, "
           f"{stats['feedback_totali']} feedback, "
           f"reward media {stats['reward_media']}, "
@@ -149,7 +161,7 @@ def cmd_doctor(args) -> int:
 
 def cmd_stats(args) -> int:
     import json
-    stats = ContextualBandit().stats()
+    stats = _bandit(args).stats()
     if args.json:
         print(json.dumps(stats, ensure_ascii=False, indent=2))
         return 0
@@ -171,6 +183,133 @@ def cmd_stats(args) -> int:
     for item in stats["contesti_evitati"]:
         print(f"  ✖ {item['contesto']} (Q={item['q']})")
     return 0
+
+
+def cmd_profiles(args) -> int:
+    if args.action == "list":
+        for prof in list_profiles():
+            mark = "▶" if prof["active"] else " "
+            print(f"{mark} {prof['name']:<20} feedback {prof['feedback']}")
+    elif args.action == "create":
+        name = create_profile(args.name)
+        print(f"✅ Profilo '{name}' creato e attivo")
+    elif args.action == "use":
+        name = set_active_profile(args.name)
+        ContextualBandit(profile=name).save()
+        print(f"▶ Profilo attivo: {name}")
+    elif args.action == "delete":
+        ok = delete_profile(args.name)
+        print("🗑 Profilo eliminato" if ok else
+              "Impossibile eliminare (default o inesistente)")
+        return 0 if ok else 1
+    return 0
+
+
+def cmd_export_rl(args) -> int:
+    bandit = _bandit(args)
+    dest = args.path or f"vtool-rl-{bandit.profile}.json"
+    info = bandit.export_state(dest)
+    print(f"⬇ Stato RL esportato: {info['path']}")
+    print(f"   profilo {info['profile']} · {info['states']} contesti · "
+          f"{info['feedback']} feedback · replay {info['replay']}")
+    print(f"   checksum SHA-256 {info['checksum'][:16]}…")
+    return 0
+
+
+def cmd_import_rl(args) -> int:
+    bandit = _bandit(args)
+    try:
+        info = bandit.import_state(args.path, merge=args.merge)
+    except (OSError, ValueError) as exc:
+        print(f"❌ Import fallito: {exc}")
+        return 1
+    print(f"⬆ Stato RL importato nel profilo {info['profile']} "
+          f"({'fusione' if info['merged'] else 'sostituzione'}): "
+          f"{info['states']} contesti, {info['feedback']} feedback")
+    return 0
+
+
+_TRAIN_KEYS = {
+    "l": "like", "d": "dislike", "f": "favorite", "p": "perfect",
+    "m": "more_like_this", "t": "too_long", "b": "block_channel",
+    "s": "skip", "o": "open",
+}
+
+
+def cmd_train(args) -> int:
+    """Sessione di addestramento interattiva in tempo reale."""
+    bandit = _bandit(args)
+    if args.intensity:
+        bandit.set_intensity(args.intensity)
+    query = " ".join(args.query)
+    print(f"🎓 Training RL profilo '{bandit.profile}' "
+          f"(intensità {bandit.intensity}x) su “{query}”")
+    print("Tasti: [l]👍 [d]👎 [f]⭐ [p]🎯 [m]⚡ più così "
+          "[t]🐌 troppo lungo [b]🚫 blocca canale [s] salta [q] esci")
+    results = rank(search(query, limit=args.limit), query, bandit)
+    if args.vision:
+        from .vision import enrich_results
+        enrich_results(results, query=query)
+        results = rank(results, query, bandit)
+    trained = 0
+    for i, r in enumerate(results, 1):
+        print(f"\n{i}/{len(results)} [{r.score * 100:.0f}%] {r.title}")
+        print(f"   {r.channel} · {_fmt_duration(r.duration)} · {r.url}")
+        if r.scene.get("description"):
+            print(f"   🎬 {r.scene['description']}")
+        try:
+            key = input("   feedback> ").strip().lower()[:1]
+        except EOFError:
+            break
+        if key == "q":
+            break
+        event = _TRAIN_KEYS.get(key)
+        if event:
+            q = record_feedback(bandit, r, event)
+            trained += 1
+            print(f"   → {event}: Q contesto ora {q:+.2f} "
+                  f"(feedback totali {bandit.total_feedback})")
+    print(f"\n🎓 Sessione finita: {trained} feedback, "
+          f"reward media {bandit.stats()['reward_media']}")
+    return 0
+
+
+def cmd_scene(args) -> int:
+    import json
+    from .vision import analyze_scene_source
+    out = analyze_scene_source(args.source, query=args.query or "",
+                               privacy_blur=args.blur_faces)
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if not out.get("error") else 1
+    if out.get("error"):
+        print(f"❌ {out['error']}")
+        return 1
+    print(f"🎬 Scena: {out.get('description', '')}")
+    print(f"   volti presenti: {out.get('face_count', 0)} "
+          f"(solo presenza, nessuna identificazione)")
+    for d in out.get("context_objects", [])[:8]:
+        print(f"   · {d['label']} {d['confidence']:.0%}")
+    print(f"   segnale scena: {out.get('signal', 0)}")
+    return 0
+
+
+def cmd_preview(args) -> int:
+    """Apre l'anteprima: URL diretto o primo risultato della query."""
+    import webbrowser
+    target = args.target
+    if not target.startswith(("http://", "https://")):
+        results = rank(search(target, limit=5), target, _bandit(args))
+        if not results:
+            print("Nessun risultato da anteprimere.")
+            return 1
+        r = results[0]
+        print(f"▶ {r.title}\n   {r.url}")
+        target = r.embed_url or r.preview_url or r.url
+    webbrowser.open(target)
+    print(f"Anteprima aperta nel browser: {target}")
+    return 0
+
 
 
 def main(argv=None) -> int:
@@ -235,6 +374,54 @@ def main(argv=None) -> int:
     p = sub.add_parser("stats", help="statistiche agente RL")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_stats)
+
+    # --profile/--explain sulle ricerche
+    for sub_parser in list(sub.choices.values()):
+        sub_parser.add_argument("--profile", default=None,
+                                help="profilo RL da usare")
+    sub.choices["search"].add_argument(
+        "--explain", action="store_true",
+        help="mostra la scomposizione matematica dello score")
+
+    p = sub.add_parser("profiles", help="profili RL multipli")
+    p.add_argument("action", choices=["list", "create", "use", "delete"])
+    p.add_argument("name", nargs="?", default="")
+    p.set_defaults(func=cmd_profiles)
+
+    p = sub.add_parser("export-rl", help="esporta stato RL con checksum")
+    p.add_argument("path", nargs="?", default=None)
+    p.set_defaults(func=cmd_export_rl)
+
+    p = sub.add_parser("import-rl", help="importa stato RL esportato")
+    p.add_argument("path")
+    p.add_argument("--merge", action="store_true",
+                   help="fondi con lo stato attuale invece di sostituire")
+    p.set_defaults(func=cmd_import_rl)
+
+    p = sub.add_parser("train", help="addestramento RL interattivo")
+    p.add_argument("query", nargs="+")
+    p.add_argument("--limit", type=int, default=15)
+    p.add_argument("--vision", action="store_true")
+    p.add_argument("--intensity", type=float, default=None,
+                   help="intensita training 0.1..5.0")
+    p.set_defaults(func=cmd_train)
+
+    p = sub.add_parser("scene", help="analizza scena/volti OpenCV+YOLOv5")
+    p.add_argument("source", help="URL thumbnail, immagine o video locale")
+    p.add_argument("--query", default="")
+    p.add_argument("--blur-faces", action="store_true",
+                   help="privacy: segnala sfocatura volti")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_scene)
+
+    p = sub.add_parser("preview", help="apri anteprima video")
+    p.add_argument("target", help="URL oppure parole chiave")
+    p.set_defaults(func=cmd_preview)
+
+    # --profile anche sui nuovi comandi (dopo la loro creazione)
+    for name in ("export-rl", "import-rl", "train", "scene", "preview"):
+        sub.choices[name].add_argument("--profile", default=None,
+                                       help="profilo RL da usare")
 
     args = parser.parse_args(argv)
     try:
