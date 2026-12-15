@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+downloads/
+*.part
+*.ytdl
+.vtool/
+*.pt
+dist/
+build/
+*.egg-info/
