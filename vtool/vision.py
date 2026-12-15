@@ -239,7 +239,7 @@ def analyze_image(img, query: str = "") -> dict:
 def _fetch_image(url: str):
     import cv2
     import numpy as np
-    req = urllib.request.Request(url, headers={"User-Agent": "VTool/0.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "VTool/0.3"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         data = np.frombuffer(resp.read(), dtype=np.uint8)
     img = cv2.imdecode(data, cv2.IMREAD_COLOR)
@@ -325,3 +325,244 @@ def enrich_results(results, max_items: int = 10, query: str = "") -> None:
             if hasattr(r, "vision"):
                 r.vision = {k: out.get(k) for k in
                             ("quality", "query_relevance", "labels")}
+            # Scena/volti: segnale aggiuntivo se OpenCV disponibile.
+            try:
+                scene = analyze_scene(_fetch_image(r.thumbnail),
+                                      query=query)
+                if hasattr(r, "scene"):
+                    r.scene = {k: scene.get(k) for k in
+                               ("face_count", "description",
+                                "context_objects", "nota")}
+                r.vision_signal = max(r.vision_signal,
+                                      scene.get("signal", 0.0))
+                if scene.get("detections"):
+                    r.detections = scene["detections"]
+            except Exception:
+                pass
+
+
+# ----------------------------------------------------------------------
+# Volti e scena (v0.3): presenza e contesto, MAI identita
+# ----------------------------------------------------------------------
+# Se viene rilevata una faccia la isoliamo come regione e la usiamo
+# come ancora per capire la scena: oggetti attorno alla persona,
+# contesto (laptop, tazza, auto...), descrizione testuale. Non viene
+# mai estratta alcuna impronta biometrica ne riconosciuta la persona:
+# solo "c'e una persona" + "cosa c'e intorno". Opzionalmente le facce
+# possono essere sfocate (privacy) prima di qualsiasi salvataggio.
+_FACE_CASCADE = None
+
+# Etichette COCO -> italiano per la descrizione della scena.
+COCO_IT = {
+    "person": "persona", "car": "auto", "truck": "camion", "bus": "bus",
+    "motorcycle": "moto", "bicycle": "bicicletta", "train": "treno",
+    "airplane": "aereo", "boat": "barca", "dog": "cane", "cat": "gatto",
+    "laptop": "laptop", "cell phone": "telefono", "tv": "tv",
+    "chair": "sedia", "dining table": "tavolo", "cup": "tazza",
+    "bottle": "bottiglia", "book": "libro", "keyboard": "tastiera",
+    "mouse": "mouse", "remote": "telecomando", "backpack": "zaino",
+    "handbag": "borsa", "umbrella": "ombrello", "bench": "panchina",
+    "traffic light": "semaforo", "stop sign": "segnale di stop",
+}
+
+
+def _face_cascade():
+    global _FACE_CASCADE
+    if _FACE_CASCADE is not None:
+        return _FACE_CASCADE
+    try:
+        import cv2
+        path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        cascade = cv2.CascadeClassifier(path)
+        _FACE_CASCADE = cascade if not cascade.empty() else False
+    except Exception:
+        _FACE_CASCADE = False
+    return _FACE_CASCADE
+
+
+def detect_faces(img) -> list[dict]:
+    """Rileva facce (Haar cascade OpenCV). Solo presenza/posizione.
+
+    Restituisce box normalizzate con area e centro. Nessuna
+    identificazione, nessun template biometrico.
+    """
+    cascade = _face_cascade()
+    if not cascade:
+        return []
+    import cv2
+    h, w = img.shape[:2]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    gray = cv2.equalizeHist(gray)
+    boxes = cascade.detectMultiScale(gray, scaleFactor=1.1,
+                                     minNeighbors=5, minSize=(24, 24))
+    faces = []
+    for x, y, fw, fh in boxes:
+        faces.append({
+            "x1": round(float(x) / w, 4), "y1": round(float(y) / h, 4),
+            "x2": round(float(x + fw) / w, 4),
+            "y2": round(float(y + fh) / h, 4),
+            "area": round(float(fw * fh) / (w * h), 4),
+            "center": [round((x + fw / 2) / w, 3),
+                       round((y + fh / 2) / h, 3)],
+        })
+    return sorted(faces, key=lambda f: -f["area"])
+
+
+def isolate_face(img, face: dict, margin: float = 1.2):
+    """Crop espanso attorno alla faccia (contesto della persona).
+
+    Restituisce (crop, box_pixel) oppure (None, None). Il crop serve
+    a YOLOv5 per rilevare gli oggetti vicini alla persona.
+    """
+    h, w = img.shape[:2]
+    fw = (face["x2"] - face["x1"]) * w
+    fh = (face["y2"] - face["y1"]) * h
+    cx, cy = face["center"][0] * w, face["center"][1] * h
+    half_w, half_h = fw * (0.5 + margin), fh * (0.5 + margin)
+    x1 = max(0, int(cx - half_w)); x2 = min(w, int(cx + half_w))
+    y1 = max(0, int(cy - half_h)); y2 = min(h, int(cy + half_h))
+    if x2 - x1 < 16 or y2 - y1 < 16:
+        return None, None
+    return img[y1:y2, x1:x2], (x1, y1, x2, y2)
+
+
+def blur_faces(img, faces: list[dict]):
+    """Copia con facce sfocate (privacy) — mai salvata di default."""
+    import cv2
+    out = img.copy()
+    h, w = img.shape[:2]
+    for f in faces:
+        x1, y1 = int(f["x1"] * w), int(f["y1"] * h)
+        x2, y2 = int(f["x2"] * w), int(f["y2"] * h)
+        roi = out[y1:y2, x1:x2]
+        if roi.size:
+            k = max(5, (x2 - x1) // 3) | 1
+            out[y1:y2, x1:x2] = cv2.GaussianBlur(roi, (k, k), 0)
+    return out
+
+
+def _center_distance(a: dict, b: dict) -> float:
+    ax, ay = (a["x1"] + a["x2"]) / 2, (a["y1"] + a["y2"]) / 2
+    bx = b.get("center", [(b["x1"] + b["x2"]) / 2,
+                          (b["y1"] + b["y2"]) / 2])[0]
+    by = b.get("center", [(b["x1"] + b["x2"]) / 2,
+                          (b["y1"] + b["y2"]) / 2])[1]
+    return ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5
+
+
+def describe_scene(detections: list[dict], faces: list[dict]) -> str:
+    """Descrizione testuale della scena (funzione pura, testabile).
+
+    Es: "persona in primo piano con laptop e tazza; sullo sfondo: sedia".
+    Solo classi generiche: mai chi e la persona.
+    """
+    labels: dict[str, float] = {}
+    for d in detections:
+        labels[d["label"]] = max(labels.get(d["label"], 0.0),
+                                 d["confidence"])
+    objects = [COCO_IT.get(k, k) for k, _ in
+               sorted(labels.items(), key=lambda kv: -kv[1])
+               if k != "person"]
+    people = len(faces) or (1 if "person" in labels else 0)
+    if people == 0 and not objects:
+        return "scena senza persone ne oggetti riconosciuti"
+    if people == 1:
+        head = "una persona"
+        if faces and faces[0].get("area", 0) >= 0.08:
+            head += " in primo piano"
+    elif people > 1:
+        head = f"{people} persone"
+    else:
+        head = "nessuna persona"
+    if objects:
+        near, far = objects[:3], objects[3:6]
+        text = f"{head} con {', '.join(near)}"
+        if far:
+            text += f"; sullo sfondo: {', '.join(far)}"
+        return text
+    return head + ", nessun oggetto riconosciuto intorno"
+
+
+def analyze_scene(img, query: str = "", privacy_blur: bool = False) -> dict:
+    """Scena completa: facce isolate + YOLO su frame e crop persona.
+
+    La faccia piu grande fa da ancora: YOLOv5 gira sull'intera
+    immagine e sul crop espanso attorno alla persona, gli oggetti
+    vicini al volto diventano segnali di contesto per il ranking.
+    """
+    faces = detect_faces(img)
+    base = analyze_image(img, query=query)
+    detections = list(base["detections"])
+    context_objects: list[dict] = []
+    model = _load_model()
+    if faces and model is not None:
+        crop, _box = isolate_face(img, faces[0])
+        if crop is not None and crop.size:
+            enhanced = _enhance_clahe(_letterbox(crop, 640))
+            rgb = enhanced[:, :, ::-1]
+            crop_dets = _nms(_detect(model, rgb, 640)
+                             + _detect(model, rgb, 320))
+            for d in crop_dets:
+                d = dict(d, source="crop_persona")
+                context_objects.append(d)
+            detections = _nms(detections + crop_dets)
+    if faces:
+        for d in detections:
+            d["distanza_faccia"] = round(_center_distance(d, faces[0]), 3)
+        context_objects = sorted(
+            [d for d in detections if d["label"] != "person"],
+            key=lambda d: d.get("distanza_faccia", 9))[:6]
+    description = describe_scene(detections, faces)
+    face_signal = min(1.0, 0.5 * min(1.0, len(faces) / 2)
+                      + (0.5 if faces and faces[0]["area"] >= 0.05 else 0.0))
+    context_signal = min(1.0, sum(d["confidence"]
+                                  for d in context_objects) / 2.0)
+    scene_signal = round(min(1.0, 0.5 * base["signal"]
+                             + 0.25 * face_signal
+                             + 0.25 * context_signal), 3)
+    return {
+        "faces": faces, "face_count": len(faces),
+        "privacy_blur": bool(privacy_blur and faces),
+        "detections": detections,
+        "context_objects": context_objects,
+        "description": description,
+        "quality": base["quality"],
+        "query_relevance": base["query_relevance"],
+        "signal": scene_signal,
+        "yolo": base["yolo"],
+        "nota": "solo presenza/contesto, nessuna identificazione",
+    }
+
+
+def analyze_scene_source(source: str, query: str = "",
+                         privacy_blur: bool = False) -> dict:
+    """Scena da URL thumbnail, immagine locale o video locale/URL."""
+    try:
+        import cv2  # noqa: F401
+    except ImportError:
+        return {"error": "opencv non disponibile: pip install opencv-python",
+                "signal": 0.0, "description": ""}
+    lower = source.lower().split("?")[0]
+    try:
+        if lower.endswith((".mp4", ".webm", ".mkv", ".mov", ".avi")):
+            frames = analyze_video_frames(source, query=query)
+            if frames.get("error"):
+                return frames
+            best = max(frames["frames"], key=lambda f: f["signal"],
+                       default={})
+            return {"description": describe_scene(
+                        [{"label": l["label"],
+                          "confidence": l["confidence"]}
+                         for l in frames.get("labels", [])], []),
+                    "labels": frames.get("labels", []),
+                    "frames": len(frames["frames"]),
+                    "signal": frames["signal"],
+                    "best_frame": best.get("frame")}
+        img = (_fetch_image(source) if source.startswith("http")
+               else __import__("cv2").imread(source))
+        if img is None:
+            return {"error": f"sorgente non leggibile: {source}",
+                    "signal": 0.0, "description": ""}
+        return analyze_scene(img, query=query, privacy_blur=privacy_blur)
+    except Exception as exc:
+        return {"error": str(exc), "signal": 0.0, "description": ""}
