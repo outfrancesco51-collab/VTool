@@ -178,6 +178,17 @@ input[type=range]{accent-color:var(--acc2)}
 .bar-row{display:grid;grid-template-columns:110px 1fr 52px;gap:.6rem;align-items:center;font-size:.8rem;color:var(--mut)}
 .bar-track{height:10px;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden}
 .bar-fill{height:100%;background:linear-gradient(92deg,var(--acc1),var(--acc2));border-radius:999px}
+.kwchips{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:center;
+ margin-top:1rem}
+.kwchip{font-size:.8rem;font-weight:700;border-radius:999px;
+ padding:.3rem .75rem;border:1px solid rgba(0,212,255,.45);color:var(--acc2);
+ background:rgba(0,212,255,.08)}
+.kwchip.ent{border-color:rgba(255,92,138,.5);color:var(--acc3);
+ background:rgba(255,92,138,.08)}
+.kwchip.var{border-color:var(--line);color:var(--mut);background:var(--glass);
+ font-weight:600}
+.deepbar{display:flex;gap:.6rem;justify-content:center;align-items:center;
+ margin-top:.9rem;color:var(--mut);font-size:.9rem;flex-wrap:wrap}
 .queue{text-align:left;color:var(--mut);font-size:.88rem}
 .queue li{margin:.35rem 0}
 @media(max-width:560px){.bar{flex-direction:column;border-radius:24px}
@@ -202,6 +213,12 @@ input[type=range]{accent-color:var(--acc2)}
   <button class="btn" type="submit">Cerca</button>
  </form>
  <div class="chips" id="chips"></div>
+ <div class="deepbar"><label style="display:flex;gap:.5rem;align-items:center">
+  <span class="switch"><input type="checkbox" id="deepToggle" checked>
+  <span class="slider"></span></span>
+  🔎 Ricerca approfondita multi-pass (parole chiave, sinonimi, entità)
+ </label></div>
+ <div class="kwchips" id="kwChips"></div>
 </div>
 <div class="controls" id="controls">
  <label>Piattaforma <select id="fPlatform"><option value="">Tutte</option></select></label>
@@ -277,6 +294,17 @@ input[type=range]{accent-color:var(--acc2)}
      <span class="slider"></span></span></label>
      <p>Segnala la sfocatura dei volti nell'analisi scena. Solo presenza,
      mai identificazione.</p></div>
+    <div class="set"><label>Ricerca approfondita
+     <span class="switch"><input type="checkbox" id="setDeep">
+     <span class="slider"></span></span></label>
+     <p>Rilevamento avanzato parole chiave: normalizzazione, sinonimi
+     IT/EN, entità (giochi, città), intenti, correzione typo e ricerca
+     multi-pass con fusione RRF. Es. “Lyon among us”, “video-gattini”.</p>
+     <label style="margin-top:.6rem">Varianti massime
+      <input type="number" id="setMaxVariants" min="1" max="16" step="1"
+       style="width:5rem;background:var(--glass);color:var(--fg);
+       border:1px solid var(--line);border-radius:999px;padding:.4rem .7rem">
+     </label></div>
     <div class="set"><label>Motore AI</label>
      <p>RL tabulare classico, DRL (Deep Q-Network numpy) o PPO
      (actor-critic con clipping e GAE).</p>
@@ -350,6 +378,9 @@ function render(){
    <span class="badge ai">AI ${(v.score*100).toFixed(0)}%</span>
    ${v.rl_bonus?`<span class="badge rl ${v.rl_bonus<0?"neg":""}">RL ${v.rl_bonus>0?"+":""}${(v.rl_bonus*100).toFixed(1)}</span>`:""}
    ${v.detections&&v.detections.length?`<span class="badge yolo">👁 ${[...new Set(v.detections.map(d=>d.label))].join(", ")}</span>`:""}
+   ${v.matched_entities&&v.matched_entities.length?`<span class="badge yolo">🎯 ${v.matched_entities.map(esc).join(", ")}</span>`:""}
+   ${v.matched_keywords&&v.matched_keywords.length?`<span class="badge">🔑 ${v.matched_keywords.slice(0,5).map(esc).join(", ")}</span>`:""}
+   ${v.found_in_passes&&v.found_in_passes.length?`<span class="badge">pass ${v.found_in_passes.join("+")}</span>`:""}
   </div>
   ${v.scene&&v.scene.description?`<div class="scene">🎬 ${esc(v.scene.description)}${v.scene.face_count?" · 👤 "+v.scene.face_count+" volto/i":""}</div>`:""}
   ${v.score_breakdown?`<details class="break"><summary>Perché questo punteggio? ${(v.score*100).toFixed(1)}%</summary>
@@ -385,8 +416,10 @@ $("#f").addEventListener("submit",async e=>{
  $("#status").textContent="Ricerca in corso su più siti…";
  $("#spin").classList.add("on");$("#grid").innerHTML="";
  try{
-  const r=await fetch("/api/search?q="+encodeURIComponent(q));
+  const deep=$("#deepToggle").checked?"1":"0";
+  const r=await fetch("/api/search?q="+encodeURIComponent(q)+"&deep="+deep);
   const data=await r.json(); last=data.results||[];
+  renderAnalysis(data.analysis);
   const plats=[...new Set(last.map(v=>v.platform))];
   $("#fPlatform").innerHTML='<option value="">Tutte</option>'+
    plats.map(p=>`<option>${esc(p)}</option>`).join("");
@@ -395,6 +428,21 @@ $("#f").addEventListener("submit",async e=>{
  }catch(err){$("#status").textContent="Errore: "+err;}
  finally{$("#spin").classList.remove("on");}
 });
+function renderAnalysis(a){
+ if(!a){$("#kwChips").innerHTML="";return;}
+ const chips=[];
+ (a.keywords||[]).forEach(k=>chips.push(`<span class="kwchip">🔑 ${esc(k)}</span>`));
+ (a.entities||[]).forEach(e=>chips.push(
+  `<span class="kwchip ent">${e.kind==="gioco"?"🎮":e.kind==="citta"?"📍":"📺"} ${esc(e.value)}</span>`));
+ if(a.episode!=null)chips.push(`<span class="kwchip ent">ep ${a.episode}</span>`);
+ if(a.quality)chips.push(`<span class="kwchip ent">${esc(a.quality)}</span>`);
+ (a.content_types||[]).forEach(c=>chips.push(`<span class="kwchip ent">${esc(c)}</span>`));
+ Object.entries(a.corrections||{}).forEach(([k,v])=>
+  chips.push(`<span class="kwchip var">✏️ ${esc(k)} → ${esc(v)}</span>`));
+ (a.variants||[]).slice(1).forEach(v=>
+  chips.push(`<span class="kwchip var" title="pass ${v.pass_no} · ${esc(v.kind)}">↪ ${esc(v.text)}</span>`));
+ $("#kwChips").innerHTML=chips.join("");
+}
 async function dl(i){const v=last[i];
  dlQueue.unshift({title:v.title,state:"in corso…"});renderChart();
  $("#status").textContent="⬇ Download avviato: "+v.title;
@@ -430,6 +478,9 @@ function showView(name){
 async function loadSettings(){
  settings=await (await fetch("/api/settings")).json();
  $("#setPreview").checked=!!settings.inline_preview;
+ $("#setDeep").checked=settings.deep_search!==false;
+ $("#deepToggle").checked=settings.deep_search!==false;
+ $("#setMaxVariants").value=settings.max_variants||8;
  $("#setScoring").checked=settings.scoring_engine==="beta";
  $("#set8k").checked=!!settings.beta_8k;
  $("#setBlur").checked=!!settings.blur_faces;
@@ -447,13 +498,21 @@ async function saveSettings(patch){
   headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)})).json();
  $("#setStatus").textContent="✅ Impostazioni salvate: "+JSON.stringify(patch);
 }
-[["setPreview","inline_preview"],["setBlur","blur_faces"],["set8k","beta_8k"]]
+[["setPreview","inline_preview"],["setBlur","blur_faces"],["set8k","beta_8k"],
+ ["setDeep","deep_search"]]
  .forEach(([id,key])=>$("#"+id).addEventListener("change",e=>
   saveSettings({[key]:e.target.checked})));
 $("#setScoring").addEventListener("change",e=>
  saveSettings({scoring_engine:e.target.checked?"beta":"stable"}));
 $("#setEngine").addEventListener("change",e=>
  saveSettings({rl_engine:e.target.value}));
+$("#setDeep").addEventListener("change",e=>{
+ $("#deepToggle").checked=e.target.checked;});
+$("#deepToggle").addEventListener("change",e=>{
+ $("#setDeep").checked=e.target.checked;
+ saveSettings({deep_search:e.target.checked});});
+$("#setMaxVariants").addEventListener("change",e=>
+ saveSettings({max_variants:+e.target.value}));
 function renderChart(){
  const buckets=[0,0,0,0,0];
  last.forEach(v=>buckets[Math.min(4,Math.floor(v.score*5))]++);
@@ -614,19 +673,38 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
             if parsed.path == "/":
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
             elif parsed.path == "/api/search":
-                q = parse_qs(parsed.query).get("q", [""])[0]
+                params = parse_qs(parsed.query)
+                q = params.get("q", [""])[0]
                 try:
                     s = load_settings()
-                    results = rank(search(q, limit=24, sites=s.providers),
+                    deep_param = params.get("deep", [None])[0]
+                    deep = (s.deep_search if deep_param is None
+                            else deep_param not in ("0", "false", "off"))
+                    from .query import analyze_query
+                    analysis = analyze_query(
+                        q, max_variants=s.max_variants)
+                    results = rank(search(q, limit=24, sites=s.providers,
+                                          deep=deep,
+                                          max_variants=s.max_variants,
+                                          analysis=analysis),
                                    q, refresh_agent(),
                                    engine=s.scoring_engine)
                     if use_vision:
                         from .vision import enrich_results
                         enrich_results(results, query=q)
                         results = rank(results, q, agent(), engine=s.scoring_engine)
-                    self._json({"query": q, "results": _payload(results)})
+                    self._json({"query": q, "deep": deep,
+                                "analysis": analysis.to_dict(),
+                                "results": _payload(results)})
                 except Exception as exc:
                     self._json({"error": str(exc), "results": []}, 500)
+            elif parsed.path == "/api/keywords":
+                q = parse_qs(parsed.query).get("q", [""])[0]
+                from .query import analyze_query, build_search_plan
+                analysis = analyze_query(q)
+                self._json({"analysis": analysis.to_dict(),
+                            "plan": [p.to_dict() for p in
+                                     build_search_plan(analysis)]})
             elif parsed.path in ("/api/stats", "/api/rl"):
                 self._json(refresh_agent().stats())
             elif parsed.path == "/api/settings":
