@@ -277,3 +277,131 @@ class TestProfilesExportScoring(unittest.TestCase):
         self.assertIn("persona", text)
         self.assertIn("laptop", text)
         self.assertIn("tazza", text)
+
+
+class TestProvidersV04(unittest.TestCase):
+    def test_parse_dailymotion(self):
+        from vtool.providers import parse_dailymotion
+        out = parse_dailymotion({"list": [{
+            "id": "x1", "title": "Video Ep 3",
+            "url": "https://www.dailymotion.com/video/x1",
+            "owner": {"screenname": "Mario"},
+            "duration": 120, "views_total": 5000,
+            "thumbnail_360_url": "https://img/x.jpg",
+            "created_time": 1700000000}]})
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["platform"], "dailymotion")
+        VideoResult(**out[0])  # compatibilità campi
+
+    def test_parse_archive_and_commons(self):
+        from vtool.providers import parse_archive, parse_commons
+        arc = parse_archive({"response": {"docs": [{
+            "identifier": "film1", "title": "Film", "creator": "A",
+            "downloads": 10}]}})
+        self.assertEqual(arc[0]["platform"], "archive")
+        com = parse_commons({"query": {"pages": {"1": {
+            "title": "File:Video.webm",
+            "imageinfo": [{"url": "https://up/v.webm",
+                           "thumburl": "https://up/t.jpg",
+                           "descriptionurl": "https://commons/v"}]}}}})
+        self.assertEqual(com[0]["platform"], "commons")
+
+    def test_search_all_isolates_errors(self):
+        from vtool.providers import search_all
+        def fetcher(url):
+            if "dailymotion" in url:
+                raise RuntimeError("down")
+            return {"response": {"docs": [
+                {"identifier": "a", "title": "Video Ep 3"}]}}
+        results, errors = search_all(
+            "video ep 3", sites=["dailymotion", "archive"],
+            fetcher=fetcher)
+        self.assertEqual(len(results), 1)
+        self.assertIn("dailymotion", errors)
+
+
+class TestScoringBeta(unittest.TestCase):
+    def test_beta_rank_and_breakdown(self):
+        from vtool.scoring import beta_rank, compare_engines
+        results = [
+            VideoResult(id="1", title="Altro", url="https://x/1"),
+            VideoResult(id="2", title="Video Ep 3 Finale",
+                        url="https://x/2", channel="Canale",
+                        views=100000, duration=600),
+        ]
+        ranked = beta_rank(results, "video ep 3")
+        self.assertEqual(ranked[0].id, "2")
+        self.assertEqual(ranked[0].score_breakdown["motore"], "beta")
+        ab = compare_engines({"finale": 0.5},
+                             ranked[0].score_breakdown)
+        self.assertIn("delta", ab)
+
+    def test_hashing_embedding_cosine(self):
+        from vtool.scoring import hashing_embedding, cosine
+        a = hashing_embedding("truck simulator gameplay")
+        b = hashing_embedding("truck simulator")
+        c = hashing_embedding("ricetta pasta")
+        self.assertGreater(cosine(a, b), cosine(a, c))
+
+
+class TestSettingsQualityImages(unittest.TestCase):
+    def test_settings_roundtrip_clamp(self):
+        from vtool.settings import load_settings, update_settings
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "settings.json"
+            s = update_settings({"scoring_engine": "beta",
+                                 "beta_8k": True,
+                                 "training_intensity": 99,
+                                 "rl_engine": "ppo"}, path=path)
+            self.assertEqual(s.scoring_engine, "beta")
+            self.assertTrue(s.beta_8k)
+            self.assertLessEqual(s.training_intensity, 5.0)
+            self.assertEqual(load_settings(path).rl_engine, "ppo")
+
+    def test_quality_8k_badges(self):
+        from vtool.quality import classify_resolution, is_8k, \
+            upscale_suspicion
+        self.assertTrue(is_8k(7680, 4320))
+        self.assertFalse(is_8k(7680, 2160))
+        self.assertEqual(classify_resolution(7680, 4320), "8K")
+        suspect = upscale_suspicion(7680, 4320, bitrate_bps=2_000_000,
+                                    sharpness=5, highfreq=0.001)
+        self.assertIn("sospetto", suspect["badge"])
+
+    def test_images_parse_and_rank(self):
+        from vtool.images import parse_openverse, rank_images, \
+            analyze_pixels
+        imgs = parse_openverse({"results": [{
+            "id": "i1", "title": "Mario Rossi ritratto",
+            "url": "https://img/m.jpg", "thumbnail": "https://img/t.jpg",
+            "creator": "Foto", "license": "by", "width": 800,
+            "height": 600}]})
+        ranked = rank_images(imgs, "Mario Rossi")
+        self.assertGreater(ranked[0].score, 0.3)
+        # PNG 1x1 header-only: fallback dimensioni senza OpenCV
+        import struct, zlib
+        ihdr = struct.pack(">IIBBBBB", 640, 480, 8, 2, 0, 0, 0)
+        chunk = b"IHDR" + ihdr
+        png = (b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + chunk
+               + struct.pack(">I", zlib.crc32(chunk) & 0xffffffff))
+        info = analyze_pixels(png)
+        self.assertEqual((info.get("width"), info.get("height")),
+                         (640, 480))
+
+
+class TestDRLPPO(unittest.TestCase):
+    def test_agents_step_synthetic(self):
+        from vtool.drl import make_agent
+        feats = [0.9, 0.8, 0.5, 0.7, 0.6, 0.4, 0.3, 1.0]
+        for engine in ("drl", "ppo"):
+            with tempfile.TemporaryDirectory() as tmp:
+                import vtool.drl as drl
+                old = drl.PROFILES_DIR if hasattr(drl, "PROFILES_DIR") else None
+                agent = make_agent(engine, profile="testv04")
+                before = agent.predict_features(feats)
+                for _ in range(5):
+                    agent.update_features(feats, event="like")
+                after = agent.predict_features(feats)
+                self.assertIsInstance(before, float)
+                self.assertIsInstance(after, float)
+                self.assertIn("engine", agent.stats())
