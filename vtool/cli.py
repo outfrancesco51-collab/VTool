@@ -78,11 +78,39 @@ def _print_results(results) -> None:
         print(f"     {r.url}")
 
 
+def cmd_keywords(args) -> int:
+    """Solo analisi parole chiave: entita, intenti, varianti, piano."""
+    from .query import analyze_query, build_search_plan
+    query = " ".join(args.query)
+    analysis = analyze_query(query, max_variants=args.max_variants)
+    print("🔑 Analisi parole chiave avanzata")
+    print(analysis.summary())
+    print("Piano di ricerca approfondita:")
+    for search_pass in build_search_plan(analysis,
+                                         max_variants=args.max_variants):
+        queries = ", ".join(v.text for v in search_pass.queries)
+        print(f"  pass {search_pass.number} {search_pass.name} "
+              f"(peso {search_pass.weight}): "
+              f"{queries or 'query correlate dai risultati'}")
+    return 0
+
+
 def cmd_search(args) -> int:
     bandit = _bandit(args)
     query = " ".join(args.query)
-    print(f"🔎 Cerco “{query}” su più siti…")
-    results = rank(search(query, limit=args.limit, sites=_sites(args)),
+    from .query import analyze_query
+    settings = _settings()
+    deep = settings.deep_search if args.deep is None else args.deep
+    analysis = analyze_query(query, max_variants=settings.max_variants)
+    if args.explain_query:
+        print("🔑 Analisi parole chiave:")
+        print(analysis.summary())
+        print()
+    print(f"🔎 Cerco “{query}” su più siti"
+          f"{' (ricerca approfondita multi-pass)' if deep else ''}…")
+    results = rank(search(query, limit=args.limit, sites=_sites(args),
+                          deep=deep, max_variants=settings.max_variants,
+                          analysis=analysis),
                    query, bandit, engine=_scoring(args))
     if args.vision:
         from .vision import enrich_results
@@ -360,7 +388,11 @@ def cmd_images(args) -> int:
     """Ricerca immagini per persona/soggetto con RL + pixel OpenCV."""
     from .images import search_images, rank_images, download_image
     query = " ".join(args.query)
+    from .query import analyze_query
+    analysis = analyze_query(query)
     print(f"🖼  Cerco immagini di “{query}” su Wikimedia Commons/Openverse…")
+    if analysis.entities or analysis.synonyms:
+        print("🔑 " + analysis.summary().replace("\n", "\n   "))
     sources = ([s.strip() for s in args.sources.split(",")]
                if args.sources else None)
     images, errors = search_images(query, sources=sources,
@@ -465,7 +497,19 @@ def main(argv=None) -> int:
                    help="motore di scoring (beta = BM25+embedding)")
     p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo"],
                    help="motore di apprendimento")
+    p.add_argument("--deep", action=argparse.BooleanOptionalAction,
+                   default=None,
+                   help="ricerca approfondita multi-pass (default: "
+                        "impostazioni; --no-deep per disattivarla)")
+    p.add_argument("--explain-query", action="store_true",
+                   help="mostra analisi parole chiave/entita/varianti")
     p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("keywords",
+                       help="analizza parole chiave/entita/intenti query")
+    p.add_argument("query", nargs="+")
+    p.add_argument("--max-variants", type=int, default=8)
+    p.set_defaults(func=cmd_keywords)
 
     p = sub.add_parser("channel", help="trova canale e video di una persona")
     p.add_argument("name", nargs="+")
