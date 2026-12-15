@@ -1,5 +1,9 @@
-name: Build and Test
+name: Build, Test and Release
 
+# A ogni push su main: test su Linux/Windows e, se verdi, release
+# automatica con tag incrementale v0.3.<run_number>, note generate
+# dai commit e asset ZIP. Sulle PR girano solo i test (niente release,
+# niente loop: creare una release non genera nuovi push).
 on:
   push:
     branches: [ main ]
@@ -8,6 +12,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: vtool-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -35,23 +43,46 @@ jobs:
         run: |
           python -m vtool --version
           python -m vtool doctor
+          python -m vtool profiles list
+          python -m vtool stats
 
-  package:
-    name: Package ZIP
+  release:
+    name: Release automatica
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Create release ZIP
+        with:
+          fetch-depth: 0
+      - name: Calcola tag incrementale
+        id: tag
+        run: |
+          TAG="v0.3.${{ github.run_number }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG da commit ${{ github.sha }}"
+      - name: Package ZIP
         run: |
           mkdir -p dist
-          zip -r dist/VTool.zip vtool tests docs README.md \
-            requirements.txt LICENSE -x "*__pycache__*"
-          test -f dist/VTool.zip
-          ls -lh dist/VTool.zip
-      - uses: actions/upload-artifact@v4
+          zip -r "dist/VTool-${{ steps.tag.outputs.tag }}.zip" \
+            vtool tests docs README.md requirements.txt LICENSE \
+            -x "*__pycache__*"
+          test -f "dist/VTool-${{ steps.tag.outputs.tag }}.zip"
+          ls -lh dist/
+      - name: Crea GitHub Release con note dai commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" \
+            "dist/VTool-${{ steps.tag.outputs.tag }}.zip" \
+            --title "VTool ${{ steps.tag.outputs.tag }}" \
+            --generate-notes \
+            --target "${{ github.sha }}"
+      - name: Upload artifact ZIP
+        uses: actions/upload-artifact@v4
         with:
-          name: VTool
-          path: dist/VTool.zip
+          name: VTool-${{ steps.tag.outputs.tag }}
+          path: dist/*.zip
           if-no-files-found: error
