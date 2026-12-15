@@ -182,3 +182,98 @@ class TestVisionHelpers(unittest.TestCase):
         out = analyze_thumbnail("")
         self.assertEqual(out["signal"], 0.0)
         self.assertIn("error", out)
+
+
+class TestProfilesExportScoring(unittest.TestCase):
+    """v0.3: profili, export/import, scoring matematico, feedback."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "rl.json"
+        self.bandit = ContextualBandit(state_path=self.path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_feedback_weights_are_strong(self):
+        from vtool.rl import EVENT_REWARDS, shaped_reward
+        self.assertGreaterEqual(EVENT_REWARDS["like"], 1.0)
+        self.assertLessEqual(EVENT_REWARDS["dislike"], -1.0)
+        self.assertGreater(EVENT_REWARDS["perfect"],
+                           EVENT_REWARDS["like"])
+        self.assertLess(EVENT_REWARDS["block_channel"],
+                        EVENT_REWARDS["dislike"])
+        self.assertGreater(shaped_reward("favorite"), 1.5)
+
+    def test_single_like_moves_q_immediately(self):
+        state = bucketize(0.9, 1000, 300, "youtube")
+        self.bandit.update(state, event="like")
+        self.assertGreater(self.bandit.q[state], 0.15)
+
+    def test_block_and_favorite_channel(self):
+        self.bandit.block_channel("Canale X")
+        self.assertTrue(self.bandit.is_blocked("canale x"))
+        self.assertEqual(self.bandit.channel_adjustment("Canale X"), -0.5)
+        self.bandit.favorite_channel("Canale Y")
+        self.assertEqual(self.bandit.channel_adjustment("canale y"), 0.05)
+
+    def test_intensity_and_reset(self):
+        self.assertEqual(self.bandit.set_intensity(99), 5.0)
+        self.assertEqual(self.bandit.set_intensity(0), 0.1)
+        self.bandit.update("s", event="like")
+        self.bandit.reset_learning()
+        self.assertEqual(self.bandit.total_feedback, 0)
+        self.assertEqual(self.bandit.q, {})
+
+    def test_export_import_roundtrip_and_checksum(self):
+        state = bucketize(0.9, 1000, 300, "youtube")
+        self.bandit.update(state, event="perfect")
+        dest = Path(self.tmp.name) / "export.json"
+        info = self.bandit.export_state(dest)
+        self.assertTrue(info["checksum"])
+        other = ContextualBandit(
+            state_path=Path(self.tmp.name) / "other.json")
+        other.import_state(dest)
+        self.assertAlmostEqual(other.q[state], self.bandit.q[state])
+        # Checksum manomesso -> rifiutato
+        import json
+        doc = json.loads(dest.read_text())
+        doc["state"]["q"]["hack"] = 99
+        dest.write_text(json.dumps(doc))
+        with self.assertRaises(ValueError):
+            other.import_state(dest)
+
+    def test_profile_names_sanitized(self):
+        from vtool.rl import sanitize_profile
+        self.assertEqual(sanitize_profile("Musica Rock!"), "musica-rock")
+        self.assertEqual(sanitize_profile(""), "default")
+        self.assertEqual(sanitize_profile("../../etc"), "etc")
+
+    def test_mathematical_score_breakdown(self):
+        from vtool.core import mathematical_score, _idf_map, SCORE_WEIGHTS
+        self.assertAlmostEqual(sum(SCORE_WEIGHTS.values()), 1.0)
+        r = VideoResult(id="1", title="Video Ep 3 finale",
+                        url="https://youtube.com/watch?v=1",
+                        channel="Mario", views=500_000, duration=600,
+                        upload_date="20261201")
+        breakdown = mathematical_score(r, "video ep 3", _idf_map([r]),
+                                       self.bandit)
+        self.assertGreaterEqual(r.score, 0.0)
+        self.assertLessEqual(r.score, 1.0)
+        self.assertIn("componenti", breakdown)
+        self.assertIn("contributi", breakdown)
+        # Canale bloccato: penalita visibile
+        self.bandit.block_channel("Mario")
+        mathematical_score(r, "video ep 3", _idf_map([r]), self.bandit)
+        self.assertEqual(r.score_breakdown["aggiustamento_canale"], -0.5)
+
+    def test_scene_description_without_identity(self):
+        from vtool.vision import describe_scene
+        text = describe_scene(
+            [{"label": "person", "confidence": 0.9},
+             {"label": "laptop", "confidence": 0.8},
+             {"label": "cup", "confidence": 0.6}],
+            [{"area": 0.12, "center": [0.5, 0.4]}])
+        self.assertIn("persona", text)
+        self.assertIn("laptop", text)
+        self.assertIn("tazza", text)
