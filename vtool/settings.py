@@ -35,6 +35,8 @@ class Settings:
     quality: str = "best"
     profile: str = "default"
     vision: bool = False                # analisi OpenCV/YOLOv5 opzionale
+    deep_search: bool = True            # ricerca approfondita multi-pass
+    max_variants: int = 8               # varianti query max (clamp 1..16)
 
     def to_dict(self) -> dict:
         """Serializza in dict JSON-compatibile."""
@@ -64,7 +66,8 @@ def _as_bool(value, current: bool) -> bool:
 
 def _apply(s: Settings, patch: dict) -> None:
     """Applica ``patch`` a ``s`` in-place, ignorando chiavi/valori invalidi."""
-    for name in ("inline_preview", "beta_8k", "blur_faces", "vision"):
+    for name in ("inline_preview", "beta_8k", "blur_faces", "vision",
+                 "deep_search"):
         if name in patch:
             setattr(s, name, _as_bool(patch[name], getattr(s, name)))
     if patch.get("scoring_engine") in SCORING_ENGINES:
@@ -82,6 +85,11 @@ def _apply(s: Settings, patch: dict) -> None:
                 providers.append(p)
         if providers:  # lista vuota/invalida: conserva la precedente
             s.providers = providers
+    try:
+        if "max_variants" in patch:
+            s.max_variants = max(1, min(16, int(patch["max_variants"])))
+    except (TypeError, ValueError):
+        pass
     try:
         if "training_intensity" in patch:
             s.training_intensity = max(
