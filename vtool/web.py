@@ -13,7 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 from .core import search, rank, download, record_feedback, VideoResult
-from .rl import ContextualBandit
+from .rl import (ContextualBandit, list_profiles, create_profile,
+                 set_active_profile, get_active_profile)
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
@@ -127,6 +128,34 @@ main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
 .stat b{display:block;font-size:1.45rem}
 .stat span{color:var(--mut);font-size:.78rem}
 footer{color:var(--mut);text-align:center;padding:2.4rem 1rem;font-size:.85rem}
+.thumb{cursor:pointer}.thumb .play{position:absolute;inset:0;display:grid;
+ place-items:center;font-size:3rem;color:#fff;opacity:0;transition:opacity .2s;
+ background:rgba(0,0,0,.35);text-shadow:0 4px 24px rgba(0,0,0,.8)}
+.thumb:hover .play{opacity:1}
+.fb{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.55rem}
+.fb button{cursor:pointer;background:var(--glass);border:1px solid var(--line);
+ color:var(--fg);border-radius:999px;padding:.32rem .6rem;font-size:.8rem;
+ transition:transform .12s,background .12s}
+.fb button:hover{transform:translateY(-1px) scale(1.06);background:var(--glass2)}
+.fb button:active{transform:scale(.96)}
+details.break{margin-top:.6rem;color:var(--mut);font-size:.78rem}
+details.break summary{cursor:pointer;color:var(--acc2)}
+.scene{color:var(--mut);font-size:.82rem;margin-top:.45rem;font-style:italic}
+.modal{position:fixed;inset:0;z-index:50;display:none;place-items:center;
+ background:rgba(0,0,0,.82);backdrop-filter:blur(10px);padding:1rem}
+.modal.on{display:grid}
+.modal .box{width:min(920px,96vw);background:#101018;border:1px solid var(--line);
+ border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.modal .head{display:flex;justify-content:space-between;align-items:center;
+ padding:.9rem 1.1rem;gap:1rem}
+.modal .head b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal iframe,.modal video{width:100%;aspect-ratio:16/9;border:0;background:#000;display:block}
+.x{cursor:pointer;background:var(--glass2);color:var(--fg);border:1px solid var(--line);
+ border-radius:50%;width:2.2rem;height:2.2rem;font-size:1rem;flex:0 0 auto}
+.toolbar{max-width:1180px;margin:1rem auto 0;padding:0 1rem;display:flex;
+ gap:.6rem;flex-wrap:wrap;justify-content:center;align-items:center}
+.toolbar label{color:var(--mut);font-size:.85rem}
+input[type=range]{accent-color:var(--acc2)}
 @media(max-width:560px){.bar{flex-direction:column;border-radius:24px}
  .btn{width:100%}}
 </style></head><body>
@@ -172,6 +201,19 @@ footer{color:var(--mut);text-align:center;padding:2.4rem 1rem;font-size:.85rem}
   <div class="stats" id="rlStats"></div>
  </section>
 </main>
+<div class="toolbar">
+ <label>Profilo RL <select id="profile"></select></label>
+ <button class="chip" type="button" onclick="newProfile()">+ Nuovo profilo</button>
+ <label>Intensità training <input type="range" id="intensity" min="0.1" max="5" step="0.1" value="1">
+  <b id="intensityVal">1.0x</b></label>
+ <button class="chip" type="button" onclick="exportRL()">⬇ Export stato RL</button>
+ <button class="chip" type="button" onclick="resetRL()">↺ Reset apprendimento</button>
+</div>
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+ <div class="box"><div class="head"><b id="modalTitle"></b>
+ <button class="x" onclick="closePreview()" aria-label="Chiudi">✕</button></div>
+ <div id="modalBody"></div></div>
+</div>
 <footer>Scarica solo contenuti di cui hai i diritti o con licenza libera.
 Rispetta i Termini di Servizio dei siti e il copyright.</footer>
 <script>
@@ -210,7 +252,7 @@ function render(){
  const items=visible();
  $("#grid").innerHTML=items.map((v,n)=>`<article class="card"
    style="animation-delay:${Math.min(n*45,450)}ms">
-  <div class="thumb">${v.thumbnail?`<img src="${esc(v.thumbnail)}" alt="" loading="lazy">`:""}
+  <div class="thumb" onclick="preview(${v._i})" title="Anteprima inline">${v.thumbnail?`<img src="${esc(v.thumbnail)}" alt="" loading="lazy">`:""}<span class="play">▶</span>
    <span class="rank">${n+1}</span>
    ${v.duration?`<span class="dur">${fmtDur(v.duration)}</span>`:""}</div>
   <div class="body"><div class="title">${esc(v.title)}</div>
@@ -220,12 +262,25 @@ function render(){
    ${v.rl_bonus?`<span class="badge rl ${v.rl_bonus<0?"neg":""}">RL ${v.rl_bonus>0?"+":""}${(v.rl_bonus*100).toFixed(1)}</span>`:""}
    ${v.detections&&v.detections.length?`<span class="badge yolo">👁 ${[...new Set(v.detections.map(d=>d.label))].join(", ")}</span>`:""}
   </div>
+  ${v.scene&&v.scene.description?`<div class="scene">🎬 ${esc(v.scene.description)}${v.scene.face_count?" · 👤 "+v.scene.face_count+" volto/i":""}</div>`:""}
+  ${v.score_breakdown?`<details class="break"><summary>Perché questo punteggio? ${(v.score*100).toFixed(1)}%</summary>
+   ${Object.entries(v.score_breakdown.componenti||{}).map(([k,x])=>
+    `${k} ${(x*100).toFixed(0)}% × peso ${v.score_breakdown.pesi[k]}`).join(" · ")}
+   · Q_RL ${v.score_breakdown.q_rl}</details>`:""}
   <div class="row">
    <button class="ghost dl" onclick="dl(${v._i})">⬇ Scarica</button>
-   <button class="ghost small" title="Mi piace" onclick="fb(${v._i},'like')">👍</button>
-   <button class="ghost small" title="Non mi piace" onclick="fb(${v._i},'dislike')">👎</button>
+   <button class="ghost" onclick="preview(${v._i})">▶ Anteprima</button>
    <a href="${esc(v.url)}" target="_blank" rel="noopener">
     <button class="ghost small" type="button">Apri</button></a>
+  </div>
+  <div class="fb" title="Addestra l'agente RL in tempo reale">
+   <button onclick="fb(${v._i},'like')">👍</button>
+   <button onclick="fb(${v._i},'dislike')">👎</button>
+   <button onclick="fb(${v._i},'favorite')">⭐ Preferito</button>
+   <button onclick="fb(${v._i},'perfect')">🎯 Perfetto</button>
+   <button onclick="fb(${v._i},'more_like_this')">⚡ Più così</button>
+   <button onclick="fb(${v._i},'too_long')">🐌 Troppo lungo</button>
+   <button onclick="fb(${v._i},'block_channel')">🚫 Mai questo canale</button>
   </div></div></article>`).join("");
  $("#status").textContent=items.length?
   items.length+" risultati · ordinati dall'AI secondo i tuoi gusti":
@@ -260,14 +315,64 @@ async function dl(i){const v=last[i];
  const d=await r.json();
  $("#status").textContent=d.ok?"✅ Scaricato in "+d.out_dir:"❌ "+(d.error||"errore");
  loadStats();}
+const FB_MSG={like:"👍 Grazie, ranking aggiornato subito",
+ dislike:"👎 Segnato, simili scenderanno",favorite:"⭐ Canale preferito salvato",
+ perfect:"🎯 Perfetto: segnale fortissimo registrato",
+ more_like_this:"⚡ Ok, più risultati così",too_long:"🐌 Capito, preferisci più corti",
+ block_channel:"🚫 Canale bloccato: non lo vedrai più in alto"};
 async function fb(i,event){const v=last[i];
  await fetch("/api/feedback",{method:"POST",
   headers:{"Content-Type":"application/json"},
   body:JSON.stringify({state:v.state_key,event,features:v.features,
-   duration:v.duration})});
- $("#status").textContent=event==="like"?
-  "👍 Grazie, l'agente RL ha imparato":"👎 Segnato, l'agente RL si adatta";
+   duration:v.duration,channel:v.channel})});
+ $("#status").textContent=FB_MSG[event]||"Feedback registrato";
  loadStats();}
+function preview(i){const v=last[i];
+ $("#modalTitle").textContent=v.title;
+ let html="";
+ if(v.embed_url)html=`<iframe src="${esc(v.embed_url)}?autoplay=1&rel=0"
+  allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen
+  referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+ else if(v.preview_url)html=`<video controls autoplay src="${esc(v.preview_url)}"></video>`;
+ else html=`<div style="padding:2rem;text-align:center;color:var(--mut)">
+  Anteprima inline non disponibile per questa piattaforma.<br><br>
+  <a href="${esc(v.url)}" target="_blank" rel="noopener">
+  <button class="btn" type="button">Apri sul sito</button></a></div>`;
+ $("#modalBody").innerHTML=html;$("#modal").classList.add("on");
+ fbSilent(i,"open");}
+function closePreview(){$("#modal").classList.remove("on");
+ $("#modalBody").innerHTML="";}
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closePreview();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closePreview();});
+async function fbSilent(i,event){const v=last[i];if(!v)return;
+ fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({state:v.state_key,event,features:v.features,
+   duration:v.duration,channel:v.channel})}).catch(()=>{});}
+async function loadProfiles(){
+ const d=await (await fetch("/api/profiles")).json();
+ $("#profile").innerHTML=d.profiles.map(p=>
+  `<option value="${esc(p.name)}" ${p.active?"selected":""}>${esc(p.name)} (${p.feedback})</option>`).join("");}
+$("#profile").addEventListener("change",async e=>{
+ await fetch("/api/profiles",{method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({action:"use",name:e.target.value})});
+ $("#status").textContent="Profilo RL attivo: "+e.target.value;loadStats();});
+async function newProfile(){const name=prompt("Nome nuovo profilo RL (es. musica, gaming):");
+ if(!name)return;
+ await fetch("/api/profiles",{method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({action:"create",name})});
+ loadProfiles();loadStats();
+ $("#status").textContent="Profilo creato e attivo: "+name;}
+$("#intensity").addEventListener("input",async e=>{
+ $("#intensityVal").textContent=(+e.target.value).toFixed(1)+"x";
+ await fetch("/api/intensity",{method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({value:+e.target.value})});});
+function exportRL(){location.href="/api/export";}
+async function resetRL(){if(!confirm("Azzerare tutto l'apprendimento del profilo attivo?"))return;
+ await fetch("/api/reset",{method:"POST"});loadStats();
+ $("#status").textContent="↺ Apprendimento azzerato";}
 async function loadStats(){
  try{const s=await (await fetch("/api/stats")).json();
   $("#rlPanel").hidden=false;
@@ -280,7 +385,7 @@ async function loadStats(){
   ].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
  }catch(e){}
 }
-loadStats();
+loadStats();loadProfiles();
 </script></body></html>
 """
 
@@ -303,6 +408,13 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
         def _send(self, body: bytes, content_type: str, code: int = 200):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; img-src 'self' https: data:; "
+                             "media-src 'self' https:; "
+                             "frame-src https://www.youtube-nocookie.com; "
+                             "style-src 'unsafe-inline'; "
+                             "script-src 'unsafe-inline'")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -328,6 +440,22 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                     self._json({"error": str(exc), "results": []}, 500)
             elif parsed.path in ("/api/stats", "/api/rl"):
                 self._json(bandit.stats())
+            elif parsed.path == "/api/profiles":
+                self._json({"active": get_active_profile(),
+                            "profiles": list_profiles()})
+            elif parsed.path == "/api/export":
+                import tempfile, os
+                fd, tmp = tempfile.mkstemp(suffix=".json")
+                os.close(fd)
+                info = bandit.export_state(tmp)
+                body = open(tmp, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="vtool-rl-'
+                                 f'{info["profile"]}.json"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body)
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -352,11 +480,33 @@ def make_handler(bandit: ContextualBandit, out_dir: str, use_vision: bool):
                 state = data.get("state") or "web"
                 event = data.get("event") or (
                     "like" if float(data.get("reward", 0)) > 0 else "dislike")
+                channel = data.get("channel") or ""
+                if event == "block_channel":
+                    bandit.block_channel(channel)
+                elif event == "favorite":
+                    bandit.favorite_channel(channel)
                 q = bandit.update(state, event=event,
                                   features=data.get("features"),
                                   watch_seconds=data.get("watch_seconds"),
                                   duration=data.get("duration"))
-                self._json({"ok": True, "q": q})
+                self._json({"ok": True, "q": q, "event": event})
+            elif self.path == "/api/profiles":
+                action = data.get("action", "use")
+                name = data.get("name", "default")
+                if action == "create":
+                    create_profile(name)
+                else:
+                    set_active_profile(name)
+                bandit.__init__(profile=get_active_profile())
+                self._json({"ok": True, "active": get_active_profile(),
+                            "profiles": list_profiles()})
+            elif self.path == "/api/intensity":
+                self._json({"ok": True,
+                            "intensity": bandit.set_intensity(
+                                float(data.get("value", 1.0)))})
+            elif self.path == "/api/reset":
+                bandit.reset_learning()
+                self._json({"ok": True})
             else:
                 self._json({"error": "not found"}, 404)
 
