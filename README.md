@@ -11,6 +11,80 @@
 
 ---
 
+## 🆕 Novità v0.3.0
+
+- 🚀 **Release automatiche**: a ogni push su `main`, dopo i test verdi su Linux/Windows, GitHub Actions crea una Release con tag incrementale `v0.3.<run>`, note generate dai commit e asset ZIP
+- 🎬 **Anteprima video inline** nella Web UI: modale con player YouTube (youtube-nocookie) o `<video>` per stream diretti, hover sulle thumbnail
+- 👤 **Volti e scena (OpenCV + YOLOv5)**: se c'è una faccia viene isolata come regione e usata come ancora per descrivere la scena ("persona in primo piano con laptop e tazza") e rilevare gli oggetti intorno. **Mai riconoscimento o identificazione**: solo presenza e contesto, con blur privacy opzionale
+- 🧠 **Profili RL multipli**: gusti separati per contesto (`default`, `musica`, `gaming`…) in `~/.vtool/profiles/`
+- 💾 **Export/import stato RL** con checksum SHA-256 e fusione opzionale
+- 🎛️ **Feedback molto più influenti**: 👍👎⭐🎯⚡🐌🚫 con update online immediato, replay prioritario e intensità training regolabile 0.1x–5x
+- 🧮 **Scoring matematico rigoroso** con scomposizione trasparente (`--explain`, dettagli in UI)
+- ⌨️ **Nuovi comandi**: `profiles`, `export-rl`, `import-rl`, `train`, `scene`, `preview`
+
+## 🧮 Matematica dello scoring
+
+Ogni risultato riceve uno score finale in **[0, 1]**:
+
+```
+score = clamp( Σ wᵢ·xᵢ + adj_canale , 0, 1 )
+
+x_testo      = 0.6·fuzzy(query,titolo,canale) + 0.4·TF-IDF(query,doc)
+x_canale     = fuzzy(query, canale)
+x_popolarita = log10(views+1) / 7                      (10M views = 1)
+x_recency    = exp(-età_giorni / 365)                 (decadimento exp)
+x_durata     = exp(-(log10(durata+1)-log10(601))²/1.2) (gaussiana, ~10min)
+x_visione    = segnale OpenCV/YOLOv5 + scena/volti
+x_rl         = (tanh(Q(contesto) + 0.5·w·feature) + 1) / 2
+
+pesi w: testo .38 · canale .14 · popolarità .10 · recency .08
+        durata .08 · visione .10 · RL .12        (somma = 1.00)
+adj_canale: -0.50 canale bloccato 🚫 · +0.05 canale preferito ⭐
+```
+
+Reward dei feedback (shaping, clamp [-3, +3]): 🎯 perfect **+2.2**,
+⭐ favorite **+2.0**, ⚡ more-like-this **+1.6**, download **+1.4**,
+👍 like **+1.2**, open **+0.3**, skip **-0.4**, 🐌 too-long **-0.8**,
+👎 dislike **-1.5**, 🚫 block-channel **-2.0**, più bonus tempo di
+visione. L'update è online e immediato (learning rate × intensità),
+con experience replay prioritario (priorità ∝ |reward|).
+
+## 🏗️ Architettura v0.3 (flusso dati)
+
+```
+ query ─► core.search ─► risultati ─► vision (thumbnail: qualità,
+   │        yt-dlp multi-sito           YOLO multi-scala, facce/scena)
+   │                                     │
+   │                                     ▼
+   │                              core.mathematical_score
+   │                              TF-IDF+fuzzy, pop, recency,
+   │                              durata gaussiana, visione, RL
+   │                                     │
+   ▼                                     ▼
+ CLI/Web ◄── ranking + scomposizione ── rl.ContextualBandit
+   │            anteprima inline          profili multipli
+   └─ feedback 👍👎⭐🚫🎯🐌⚡ ─► update online + replay prioritario
+                                  export/import JSON + SHA-256
+ push main ─► Actions: test Linux/Windows ─► Release v0.3.<run> + ZIP
+```
+
+## ⌨️ Nuovi comandi v0.3
+
+```bash
+python -m vtool profiles list
+python -m vtool profiles create musica
+python -m vtool profiles use gaming
+python -m vtool search "video ep 3" --explain --profile musica
+python -m vtool train "truck simulator" --intensity 2.5 --vision
+python -m vtool scene "https://…/thumbnail.jpg" --query camion
+python -m vtool scene video.mp4 --json
+python -m vtool preview "nome persona"
+python -m vtool export-rl backup-rl.json
+python -m vtool import-rl backup-rl.json --merge
+```
+
+---
+
 ## ✨ Funzionalità
 
 - 🔎 **Ricerca intelligente multi-sito** basata su [yt-dlp](https://github.com/yt-dlp/yt-dlp): ricerca testuale su YouTube e risoluzione diretta di URL di centinaia di siti (Vimeo, Twitch, TikTok, Dailymotion, archive.org, emittenti TV…)
