@@ -11,6 +11,35 @@
 
 ---
 
+## 🆕 Novità v0.4.1 — Rilevamento avanzato parole chiave e ricerca approfondita
+
+La query non viene più cercata "così com'è": viene **capita** (`vtool/query.py`) e poi cercata in profondità su più passate.
+
+- 🔑 **Analisi query**: normalizzazione (accenti, trattini/underscore come separatori, camelCase: `video-gattini` → `video gattini`, `AmongUs` → `among us`), stopword IT/EN, stemming leggero (`gattini`/`gatto` → `gatt`), **sinonimi e traduzioni IT↔EN** (`gattini` → `kittens/cats`, `cane` → `dog`, `città` → `city`, dizionario estendibile)
+- 🎮📍 **Entità e intenti**: giochi/franchise noti (Among Us, Minecraft, ETS2…), città/luoghi (`Lyon`/`Lione`, `Milano`/`Milan`…), persona/canale candidata, episodio/parte/stagione (`ep 3`, `parte 2`, `s01e02`), anno, qualità (`4k`, `hd`), lingua, tipo contenuto (tutorial, gameplay, trailer, live, shorts, compilation…)
+- ✏️ **Correzione typo** con edit distance contro vocabolario noto (`amongs us gattni` → `among us gatti`)
+- 🔎 **Ricerca approfondita multi-pass** (default attiva, `--deep`/`--no-deep`, toggle in Web UI e Settings `deep_search`/`max_variants`): pass 1 query originale su tutti i provider → pass 2 varianti espanse (tradotte, sinonimi, frase esatta) → pass 3 entità/canale → pass 4 correlati dai migliori risultati; fusione **reciprocal rank fusion** pesata per pass/provider, deduplicazione, early stop se il pass 1 è già eccellente
+- 🎯 **Metadati di match** su ogni risultato (`matched_keywords`, `matched_entities`, `intent_match`) con bonus di scoring piccolo e preciso: premia chi contiene davvero entità e keyword espanse; chip 🔑/🎮/📍 e varianti usate visibili nella Web UI
+
+### Esempi
+
+```bash
+python -m vtool keywords "Lyon among us"
+# Entità: gioco=Among Us, città=Lyon
+# Varianti: "Lyon among us" -> "Among Us Lyon" -> "Among Us" -> "Lyon"
+
+python -m vtool keywords "video-gattini"
+# Parole chiave: video, gattini · Sinonimi: gattini -> kittens, cats
+# Varianti: "video-gattini" -> "video kittens" -> "kittens video"
+
+python -m vtool search "Lyon among us" --explain-query
+python -m vtool search "video-gattini" --deep          # multi-pass (default)
+python -m vtool search "video-gattini" --no-deep       # singola passata
+python -m vtool settings set deep_search=true max_variants=8
+python -m vtool images "gattini"   # stessa analisi anche per le immagini
+```
+
+
 ## 🆕 Novità v0.4.0
 
 - 🌍 **Ricerca oltre YouTube**: provider reali e separati (`vtool/providers.py`) — **YouTube** e **SoundCloud** via yt-dlp, **Dailymotion** (API pubblica), **Internet Archive** (advancedsearch), **Wikimedia Commons** (API); Vimeo/Twitch/TikTok e centinaia di altri siti via URL diretto. Aggregazione, deduplicazione, un provider in errore non blocca gli altri. CLI: `--sites youtube,dailymotion,archive,commons,soundcloud`
@@ -50,6 +79,7 @@ vision.py ─► OpenCV/YOLOv5 scena, volti presenti, oggetti COCO
 
 | Modulo | Ruolo |
 |---|---|
+| `vtool/query.py` | Rilevamento parole chiave, entità/intenti, espansione, piano multi-pass RRF |
 | `vtool/providers.py` | Provider ricerca video multi-sito con parser API |
 | `vtool/scoring.py` | Scoring beta BM25/embedding/cross-feature |
 | `vtool/images.py` | Ricerca immagini + analisi pixel OpenCV |
