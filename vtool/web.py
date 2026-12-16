@@ -802,8 +802,8 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                 icon = _P(__file__).resolve().parent.parent / "assets" / "icon.svg"
                 if icon.exists():
                     self._send(icon.read_bytes(), "image/svg+xml")
-                else:
-                    self._json({"error": "icon not found"}, 404)
+                else:  # exe PyInstaller senza assets/: icona embedded
+                    self._send(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><path d="M15 15 L50 85 L85 15" fill="none" stroke="#000" stroke-width="12"/></svg>', "image/svg+xml")
             elif parsed.path.startswith(("/api/v2/", "/v1/")):
                 from .api import dispatch
                 code, obj = dispatch("GET", parsed.path)
