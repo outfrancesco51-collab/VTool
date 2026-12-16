@@ -14,7 +14,7 @@ from vtool.hardware import HardwareProfile, catalog_for, plan_model
 
 class TestV65(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "6.5.0")
+        self.assertEqual(__version__, "6.5.0.57")
 
     def test_hardware_6gb(self):
         plan = plan_model(8.0, HardwareProfile(vram_gb=6, ram_gb=16))

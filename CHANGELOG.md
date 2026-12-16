@@ -1,3 +1,6 @@
+## 6.5.0.57
+- Windows installer (Inno Setup) default C:\VTool, selectable path, shortcuts, uninstaller; PowerShell fallback.
+
 # Changelog
 
 ## 6.5.0

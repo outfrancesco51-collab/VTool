@@ -11,7 +11,11 @@
 
 > **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects and face *presence* only — **never facial recognition or person identification**.
 
-## What's new in v6.5.0 — all-in-one
+## What's new in v6.5.0.57 — Windows installer
+
+Download `VTool-Setup-6.5.0.57.exe`: installs by default in `C:\VTool` (path selectable), Desktop/Start shortcuts, uninstaller included.
+
+## v6.5.0 — all-in-one
 
 - **All-in-one hub** (`vtool/all_in_one.py`, `python -m vtool allinone tools`):
   game tools (asset manifest + duplicates, palette, FPS/frame-time math,
