@@ -1,14 +1,11 @@
 name: Build, Test and Release
 
-# A ogni push su main: test su Linux/Windows e, se verdi, release
-# automatica con tag incrementale v0.5.0.<run_number>, note generate
-# dai commit e asset ZIP. Sulle PR girano solo i test (niente release,
-# niente loop: creare una release non genera nuovi push).
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,7 +16,7 @@ concurrency:
 
 jobs:
   test:
-    name: Test Python (${{ matrix.os }})
+    name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -34,17 +31,21 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install yt-dlp
+          python -m pip install -r requirements.txt
       - name: Syntax check
-        run: python -m compileall -q vtool tests
+        run: python -m compileall -q vtool tests vtool_launcher.py
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: CLI smoke test
         run: |
           python -m vtool --version
           python -m vtool doctor
+          python -m vtool vision-model --vram 8
           python -m vtool profiles list
           python -m vtool stats
+          python -m vtool anim apps
+          python -m vtool anim color blu desaturato
+          python -m vtool allinone tools
 
   build-exe:
     name: PyInstaller (${{ matrix.os }})
@@ -66,17 +67,24 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install yt-dlp pyinstaller
+          python -m pip install -r requirements.txt pyinstaller
+      # vtool_launcher.py usa import assoluti: __main__.py con import
+      # relativi fallisce come script PyInstaller.
       - name: Build executable
         run: >-
-          pyinstaller --onefile --clean --name VTool
-          --collect-submodules vtool vtool/__main__.py
+          pyinstaller --onefile --clean --noconfirm --name VTool
+          --collect-submodules vtool --collect-submodules yt_dlp
+          vtool_launcher.py
       - name: Smoke executable (Windows)
         if: runner.os == 'Windows'
-        run: .\dist\VTool.exe --version
+        run: |
+          .\dist\VTool.exe --version
+          .\dist\VTool.exe vision-model --vram 8
       - name: Smoke executable (Linux)
         if: runner.os == 'Linux'
-        run: ./dist/VTool --version
+        run: |
+          ./dist/VTool --version
+          ./dist/VTool vision-model --vram 8
       - name: Rename asset
         shell: bash
         run: |
@@ -106,36 +114,36 @@ jobs:
       - name: Calcola tag incrementale
         id: tag
         run: |
-          TAG="v0.5.0.${{ github.run_number }}"
+          TAG="v6.5.0.${{ github.run_number }}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Release $TAG da commit ${{ github.sha }}"
       - name: Download executables
         uses: actions/download-artifact@v4
         with:
           pattern: VTool-*
-          path: dist
+          path: release-assets
           merge-multiple: true
       - name: Package ZIP
         run: |
-          mkdir -p dist
-          zip -r "dist/VTool-${{ steps.tag.outputs.tag }}.zip" \
-            vtool tests docs README.md requirements.txt LICENSE \
-            -x "*__pycache__*"
-          test -f "dist/VTool-${{ steps.tag.outputs.tag }}.zip"
-          ls -lh dist/
-      - name: Crea GitHub Release con note dai commit
+          mkdir -p release-assets
+          zip -r "release-assets/VTool-${{ steps.tag.outputs.tag }}.zip" \
+            vtool tests docs frontend native README.md requirements.txt \
+            LICENSE vtool_launcher.py -x "*__pycache__*" "*.pyc"
+          ls -lh release-assets/
+      - name: Crea o aggiorna GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.tag.outputs.tag }}" \
-            "dist/VTool-${{ steps.tag.outputs.tag }}.zip" \
-            dist/VTool-windows-x64.exe dist/VTool-linux-x64 \
-            --title "VTool ${{ steps.tag.outputs.tag }}" \
-            --generate-notes \
-            --target "${{ github.sha }}"
-      - name: Upload artifact ZIP
-        uses: actions/upload-artifact@v4
+          TAG="${{ steps.tag.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "VTool $TAG" --generate-notes \
+              --target "${{ github.sha }}"
+          fi
+      - uses: actions/upload-artifact@v4
         with:
-          name: VTool-${{ steps.tag.outputs.tag }}
-          path: dist/*.zip
+          name: VTool-${{ steps.tag.outputs.tag }}-zip
+          path: release-assets/*.zip
           if-no-files-found: error
