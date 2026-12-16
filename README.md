@@ -1,5 +1,7 @@
 # VTool
 
+<p align="center"><img src="assets/icon.svg" width="128" alt="VTool icon — hand-drawn wrench V"></p>
+
 **VTool is an advanced open-source AI video finder and downloader.** Type a person, a channel, keywords, an image, a frame, or an MP4: VTool searches many sites at once, understands the query, ranks results with reinforcement learning that learns your taste, analyzes frames locally, and downloads what you have the rights to.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-black)
@@ -8,6 +10,39 @@
 ![License](https://img.shields.io/badge/License-MIT-black)
 
 > **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects and face *presence* only — **never facial recognition or person identification**.
+
+## What's new in v6.5.0 — all-in-one
+
+- **All-in-one hub** (`vtool/all_in_one.py`, `python -m vtool allinone tools`):
+  game tools (asset manifest + duplicates, palette, FPS/frame-time math,
+  mod scan, save-backup plan) plus **local code generation**
+  (`python -m vtool codegen "..."`) through the Unsloth/Qwen service.
+  Generated code is never executed automatically.
+- **Hardware planner** (`vtool/hardware.py`, `python -m vtool hardware
+  --vram 6 --ram 16`): squeezes SSD/CPU/GPU/RAM — quantisation choice,
+  GPU layer offload, KV-cache sizing, MoE CPU-offload tips and honest
+  token/sec estimates for **6-8 GB VRAM**. Verified catalog includes
+  Qwen3-8B/4B and Qwen3-Coder-30B-A3B GGUF (MoE offload on small GPUs);
+  any newer/custom model id works via `VTOOL_MODEL` — nothing downloads
+  automatically.
+- **Agent loop** (`vtool/agent_loop.py`, `python -m vtool agent-loop
+  "..."`): plan -> act -> observe -> reflect with step/time/token
+  budgets and repeat detection; only allow-listed safe tools run,
+  downloads/execution are proposed for approval.
+- **Advanced search** (`vtool/advanced_search.py`, `python -m vtool
+  search-plan "..."`): intent routing (video/image/audio/code/game/
+  frame), provider fan-out weights, exact/intitle variants, negative
+  terms, reciprocal-rank fusion with canonical-URL dedup.
+- **Animation studio** (`vtool/animation.py`, `python -m vtool anim ...`,
+  docs/ANIMATION.md): OpenToonz / Clip Studio Paint / Procreate /
+  Photoshop palette interchange (.aco/.ase/.gpl/.swatches), palette
+  extraction from a frame (k-means++), hand-drawn non-generative
+  assist (stroke stabiliser, perspective guides, onion skin, xsheet
+  timing, project bundles) and an **RL colour finder**: ask for a
+  desaturated blue or a faded vivid red, answer yes/no/almost, and a
+  bandit+Q-learning policy over HSV nudges learns your taste with
+  mathematical scores (Gaussian HSV terms + DeltaE).
+- Cleanup pass: stale caches removed, version unified at 6.5.0.
 
 ## What's new in v0.5.0
 
@@ -89,3 +124,13 @@ candidate video metadata, with calibrated confidence (never 100%).
 - Qwen3-VL vs Qwen2.5-VL: Qwen3-VL wins (256K context, long-video
   timestamps, wider multilingual OCR, normalized grounding); 2.5-VL
   abliterated stays as a mature fallback in the catalog.
+
+
+## Brand icon
+
+Hand-drawn in code (no image generation): two open-ended wrenches leaning into a **V**, black & white, slightly uneven ink strokes — [`assets/icon.svg`](assets/icon.svg). Export PNG/ICO with `python tools/make_icon.py` (Pillow, deterministic hand jitter).
+
+
+## TTS, API, Strata/OpenCode, QA
+
+Navigator-style Italian TTS, expanded local backend API (`/api/v2`, OpenAI-compatible `/v1`), configurable Strata/OpenCode integrations, computer/game tools and full offline QA (`python -m vtool qa`). See [docs/TTS_API_QA.md](docs/TTS_API_QA.md).

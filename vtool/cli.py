@@ -525,6 +525,266 @@ def cmd_ml(args) -> int:
     print(_json.dumps(train_ranker(examples,args.out),ensure_ascii=False,indent=2)); return 0
 
 
+def cmd_allinone(args) -> int:
+    import json as _json
+    from .all_in_one import list_tools, asset_manifest, mod_scan, perf_math
+    if args.action == "tools":
+        out = list_tools()
+    elif args.action == "manifest":
+        out = asset_manifest(args.path)
+    elif args.action == "mod-scan":
+        out = mod_scan(args.path)
+    else:
+        out = perf_math(args.fps)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_codegen(args) -> int:
+    import json as _json
+    from .all_in_one import codegen
+    print(_json.dumps(codegen(" ".join(args.task), args.language),
+                      ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_agent_loop(args) -> int:
+    import json as _json
+    from .agent_loop import LoopBudget, run_loop
+    print(_json.dumps(run_loop(" ".join(args.goal),
+                                LoopBudget(max_steps=args.max_steps)),
+                      ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_hardware(args) -> int:
+    import json as _json
+    from .hardware import HardwareProfile, catalog_for, plan_model
+    hw = HardwareProfile(vram_gb=args.vram, ram_gb=args.ram)
+    out = plan_model(args.params, hw, context=args.context) \
+        if args.params else {"catalog": catalog_for(hw)}
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_search_plan(args) -> int:
+    import json as _json
+    from .advanced_search import search_plan
+    print(_json.dumps(search_plan(" ".join(args.query)),
+                      ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_anim(args) -> int:
+    import json as _json
+    from .animation import (APPS, PaletteRL, export_palette, find_color,
+                            hex_to_rgb, import_palette, palette_from_image,
+                            parse_color_request, project_bundle,
+                            timing_plan)
+    if args.action == "apps":
+        out = {"apps": APPS}
+    elif args.action == "palette-frame":
+        out = palette_from_image(args.path, colors=args.colors)
+        if out.get("ok") and args.out:
+            out["export"] = export_palette(out["palette"], args.out)
+    elif args.action == "palette-import":
+        out = import_palette(args.path)
+    elif args.action == "color":
+        out = find_color(" ".join(args.request), base_hex=args.base or None)
+    elif args.action == "color-feedback":
+        rl = PaletteRL()
+        target = parse_color_request(" ".join(args.request))
+        base = hex_to_rgb(args.base)
+        proposal = rl.propose(base, target, explore=False)
+        out = rl.feedback(base, proposal, args.answer, target)
+    elif args.action == "bundle":
+        colors = import_palette(args.path).get("colors", []) if args.path else []
+        out = project_bundle(args.app, args.out or "vtool-anim-bundle.zip",
+                             colors, frames=args.frames, fps=args.fps)
+    else:  # timing
+        out = timing_plan(args.frames, fps=args.fps)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+def cmd_tts(args) -> int:
+    import json as _json
+    from .tts import TTSConfig, backend_status, speech_plan, synthesize
+    cfg = TTSConfig.from_settings(_settings())
+    if args.backend:
+        cfg.backend = args.backend
+    if args.action == "status":
+        out = backend_status(cfg)
+    elif args.action == "plan":
+        out = speech_plan(" ".join(args.text), cfg)
+    else:
+        out = synthesize(" ".join(args.text), args.out or None, cfg)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+def cmd_tools(args) -> int:
+    import json as _json
+    from pathlib import Path as _P
+    from . import tools_extra as tx
+    if args.action == "subtitles":
+        text = _P(args.path).read_text(encoding="utf-8", errors="replace")
+        out = tx.convert_subtitles(text, args.format, args.shift_ms)
+        if args.out and out["ok"]:
+            _P(args.out).write_text(out["content"], encoding="utf-8")
+            out = {k: v for k, v in out.items() if k != "content"}
+            out["path"] = args.out
+    elif args.action == "transcript":
+        out = {"text": tx.clean_transcript(
+            _P(args.path).read_text(encoding="utf-8", errors="replace"))}
+    elif args.action == "chapters":
+        out = {"chapters": tx.chapters_from_description(
+            _P(args.path).read_text(encoding="utf-8", errors="replace"))}
+    elif args.action == "dedupe":
+        out = {"urls": tx.dedupe_urls(args.text)}
+    elif args.action == "duplicates":
+        out = tx.find_duplicates(args.path or ".")
+    elif args.action == "probe":
+        out = tx.media_probe(args.path)
+    elif args.action == "playlist":
+        items = [{"title": u, "url": u} for u in tx.dedupe_urls(args.text)]
+        out = {"m3u": tx.playlist_m3u(items)}
+        if args.out:
+            _P(args.out).write_text(out["m3u"], encoding="utf-8")
+            out = {"ok": True, "path": args.out, "items": len(items)}
+    else:  # safe-name
+        out = {"filename": tx.safe_filename(" ".join(args.text))}
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+def cmd_qa(args) -> int:
+    import json as _json
+    from .qa import run_qa
+    report = run_qa(quick=args.quick)
+    print(_json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if report["ok"] else 1
+
+def cmd_ai(args) -> int:
+    import json as _json
+    from . import integrations as ig
+    if args.action == "detect":
+        out = ig.detect_integrations()
+    elif args.action == "probe":
+        out = ig.probe_server()
+    elif args.action == "opencode-config":
+        out = ig.opencode_config(args.model or "qwen3-coder")
+    elif args.action == "strata-guide":
+        out = ig.strata_connect_guide()
+    else:
+        out = ig.chat_completion(
+            [{"role": "user", "content": " ".join(args.text)}],
+            model=args.model)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+def cmd_computer(args) -> int:
+    import json as _json
+    from . import computer_tools as ct
+    out = {"system": ct.system_info, "disks": ct.disk_info,
+           "processes": ct.top_processes, "games": ct.scan_game_library,
+           "benchmark": ct.quick_benchmark}[args.action]()
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+def cmd_vision_pro(args) -> int:
+    import json as _json
+    from . import vision_pro as vp
+    if args.action == "status":
+        out = vp.vision_status()
+    elif args.action == "catalog":
+        out = {"yolo": vp.YOLO_CATALOG}
+    elif args.action == "detect":
+        cfg = vp.YoloConfig(model=args.model or "yolo11l",
+                            weights=args.weights, conf=args.conf)
+        out = vp.detect_yolo(args.path, cfg)
+    elif args.action == "opencv":
+        out = vp.opencv_pipeline(args.path)
+    elif args.action == "motion":
+        out = vp.motion_between(args.path, args.path2)
+    else:  # track-demo: tracking su detection sintetiche deterministiche
+        frames = [[{"class": "car", "conf": 0.9,
+                    "bbox": [10 + i * 8, 20, 60 + i * 8, 60]},
+                   {"class": "person", "conf": 0.4,
+                    "bbox": [100, 30 + i * 3, 130, 90 + i * 3]}]
+                  for i in range(12)]
+        out = vp.track_detections(frames)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+def cmd_imagegen(args) -> int:
+    import json as _json
+    from . import image_gen as ig
+    if args.action == "catalog":
+        out = {"models": ig.IMAGE_CATALOG}
+    elif args.action == "status":
+        out = ig.image_gen_status(ig.ImageGenConfig(
+            model=args.model or ig.DEFAULT_MODEL))
+    elif args.action == "generate":
+        out = ig.generate_image(" ".join(args.prompt),
+                                ig.ImageGenConfig(
+                                    model=args.model or ig.DEFAULT_MODEL,
+                                    seed=args.seed))
+    elif args.action == "dataset":
+        out = ig.scan_dataset(args.path or "dataset")
+    else:  # finetune-plan
+        cfg = ig.FinetuneConfig(
+            base_model=args.model or ig.DEFAULT_MODEL,
+            dataset_dir=args.path or "dataset", rank=args.rank,
+            epochs=args.epochs)
+        out = ig.write_finetune_config(args.out, cfg) if args.out \
+            else ig.finetune_plan(cfg)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+def cmd_stream(args) -> int:
+    import json as _json
+    from . import streaming as st
+    if args.action == "check":
+        out = st.classify_source(args.source)
+    elif args.action == "party-create":
+        out = st.PARTY.create(args.name, args.host, args.source)
+    else:
+        out = {"note": "player/watch-party/WebRTC via web UI e API v2",
+               "routes": ["/api/v2/player/source",
+                          "/api/v2/party/create", "/api/v2/party/chat",
+                          "/api/v2/webrtc/register"]}
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
+def cmd_search_ai(args) -> int:
+    import json as _json
+    from .search_ai import ai_search, provider_status
+    out = provider_status() if args.action == "status" else \
+        ai_search(" ".join(args.query), args.provider)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+def cmd_music(args) -> int:
+    import json as _json
+    from .music_player import LIBRARY, download_audio_plan, scan_library
+    if args.action == "scan":
+        out = scan_library(args.dirs)
+    elif args.action == "import":
+        out = LIBRARY.import_dirs(args.dirs)
+    elif args.action == "search":
+        out = {"tracks": LIBRARY.search(" ".join(args.dirs))}
+    elif args.action == "download-plan":
+        out = download_audio_plan(args.dirs[0] if args.dirs else "",
+                                  rights_confirmed=args.rights)
+    else:
+        out = LIBRARY.state()
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -705,7 +965,122 @@ def main(argv=None) -> int:
     p = sub.add_parser("ml", help="ranker ML PyTorch .pt / fallback numpy")
     p.add_argument("action", choices=["status","train"]); p.add_argument("path", nargs="?", default="")
     p.add_argument("--out", default="~/.vtool/ranker.pt"); p.set_defaults(func=cmd_ml)
-    for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml"):
+    p = sub.add_parser("allinone", help="all-in-one: tool gioco e hub")
+    p.add_argument("action", choices=["tools", "manifest", "mod-scan", "perf"])
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--fps", type=float, default=60.0)
+    p.set_defaults(func=cmd_allinone)
+    p = sub.add_parser("codegen", help="genera codice con modello locale Unsloth/Qwen")
+    p.add_argument("task", nargs="+")
+    p.add_argument("--language", default="python")
+    p.set_defaults(func=cmd_codegen)
+    p = sub.add_parser("agent-loop", help="agent loop plan/act/observe/reflect")
+    p.add_argument("goal", nargs="+")
+    p.add_argument("--max-steps", type=int, default=8)
+    p.set_defaults(func=cmd_agent_loop)
+    p = sub.add_parser("hardware", help="piano SSD/CPU/GPU/RAM per modelli locali")
+    p.add_argument("--vram", type=float, default=6.0)
+    p.add_argument("--ram", type=float, default=16.0)
+    p.add_argument("--params", type=float, default=0.0)
+    p.add_argument("--context", type=int, default=8192)
+    p.set_defaults(func=cmd_hardware)
+    p = sub.add_parser("search-plan", help="piano ricerca avanzata federata")
+    p.add_argument("query", nargs="+")
+    p.set_defaults(func=cmd_search_plan)
+    p = sub.add_parser("anim", help="animazione: palette RL, OpenToonz/CSP/Procreate/Photoshop")
+    p.add_argument("action", choices=["apps", "palette-frame",
+                                      "palette-import", "color",
+                                      "color-feedback", "bundle", "timing"])
+    p.add_argument("request", nargs="*", default=[])
+    p.add_argument("--path", default="")
+    p.add_argument("--out", default="")
+    p.add_argument("--base", default="")
+    p.add_argument("--answer", default="almost",
+                   choices=["yes", "no", "almost", "quasi"])
+    p.add_argument("--app", default="opentoonz")
+    p.add_argument("--colors", type=int, default=8)
+    p.add_argument("--frames", type=int, default=24)
+    p.add_argument("--fps", type=int, default=12)
+    p.set_defaults(func=cmd_anim)
+    p = sub.add_parser("tts", help="text-to-speech voce navigatore italiano")
+    p.add_argument("action", choices=["status", "plan", "speak"])
+    p.add_argument("text", nargs="*", default=[])
+    p.add_argument("--backend", default=None,
+                   choices=["webspeech", "piper", "gtts", "auto"])
+    p.add_argument("--out", default="")
+    p.set_defaults(func=cmd_tts)
+    p = sub.add_parser("tools", help="tool extra: sottotitoli, dedup, probe")
+    p.add_argument("action", choices=["subtitles", "transcript",
+                                      "chapters", "dedupe", "duplicates",
+                                      "probe", "playlist", "safe-name"])
+    p.add_argument("text", nargs="*", default=[])
+    p.add_argument("--path", default="")
+    p.add_argument("--out", default="")
+    p.add_argument("--format", default="vtt", choices=["srt", "vtt"])
+    p.add_argument("--shift-ms", type=int, default=0)
+    p.set_defaults(func=cmd_tools)
+    p = sub.add_parser("qa", help="quality assurance completo offline")
+    p.add_argument("--quick", action="store_true",
+                   help="salta la suite unit test completa")
+    p.set_defaults(func=cmd_qa)
+    p = sub.add_parser("ai", help="AI locale Strata/OpenCode/Ollama")
+    p.add_argument("action", choices=["detect", "probe", "chat",
+                                      "opencode-config", "strata-guide"])
+    p.add_argument("text", nargs="*", default=[])
+    p.add_argument("--model", default="")
+    p.set_defaults(func=cmd_ai)
+    p = sub.add_parser("computer", help="tool computer/giochi")
+    p.add_argument("action", choices=["system", "disks", "processes",
+                                      "games", "benchmark"])
+    p.set_defaults(func=cmd_computer)
+    p = sub.add_parser("vision-pro",
+                       help="YOLO large, OpenCV max, tracking oggetti")
+    p.add_argument("action", choices=["status", "catalog", "detect",
+                                      "opencv", "motion", "track-demo"])
+    p.add_argument("--path", default="")
+    p.add_argument("--path2", default="")
+    p.add_argument("--model", default="")
+    p.add_argument("--weights", default="")
+    p.add_argument("--conf", type=float, default=0.35)
+    p.set_defaults(func=cmd_vision_pro)
+    p = sub.add_parser("imagegen",
+                       help="generatore immagini locale Qwen Image 2.1+")
+    p.add_argument("action", choices=["catalog", "status", "generate",
+                                      "dataset", "finetune-plan"])
+    p.add_argument("prompt", nargs="*", default=[])
+    p.add_argument("--model", default="")
+    p.add_argument("--path", default="")
+    p.add_argument("--out", default="")
+    p.add_argument("--seed", type=int, default=-1)
+    p.add_argument("--rank", type=int, default=16)
+    p.add_argument("--epochs", type=int, default=10)
+    p.set_defaults(func=cmd_imagegen)
+    p = sub.add_parser("stream", help="player/watch-party/WebRTC")
+    p.add_argument("action", choices=["check", "party-create", "info"])
+    p.add_argument("--source", default="")
+    p.add_argument("--name", default="Watch party")
+    p.add_argument("--host", default="host")
+    p.set_defaults(func=cmd_stream)
+    p = sub.add_parser("search-ai",
+                       help="ricerca AI tipo Perplexity con citazioni")
+    p.add_argument("action", choices=["status", "ask"])
+    p.add_argument("query", nargs="*", default=[])
+    p.add_argument("--provider", default="",
+                   choices=["", "auto", "perplexity", "tavily", "brave",
+                            "searxng", "local"])
+    p.set_defaults(func=cmd_search_ai)
+    p = sub.add_parser("music", help="player musicale offline locale")
+    p.add_argument("action", choices=["scan", "import", "search",
+                                      "state", "download-plan"])
+    p.add_argument("dirs", nargs="*", default=[])
+    p.add_argument("--rights", action="store_true",
+                   help="confermo di avere i diritti sul contenuto")
+    p.set_defaults(func=cmd_music)
+    for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml",
+                  "allinone", "codegen", "agent-loop", "hardware",
+                  "search-plan", "anim", "tts", "tools", "qa", "ai",
+                  "computer", "vision-pro", "imagegen", "stream",
+                  "search-ai", "music"):
         sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)

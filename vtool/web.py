@@ -21,6 +21,7 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VTool — ricerca video intelligente</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{
  --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:rgba(255,255,255,.16);
@@ -351,6 +352,24 @@ body.light *{animation:none!important;transition:none!important}
 </div>
 <footer>Scarica solo contenuti di cui hai i diritti o con licenza libera.
 Rispetta i Termini di Servizio dei siti e il copyright.</footer>
+<section id="ttsPanel" style="max-width:820px;margin:1rem auto;padding:0 1rem">
+<div style="border:1px solid var(--line);border-radius:16px;padding:1rem;background:var(--glass)">
+<h2 style="margin:.2rem 0">🔊 Voce navigatore (TTS)</h2>
+<p style="color:var(--mut)">Legge risultati e risposte con la voce italiana del browser (su Chrome: Google italiano). Backend opzionali Piper/gTTS da CLI.</p>
+<textarea id="ttsText" rows="3" style="width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:.7rem" placeholder="Scrivi cosa deve dire VTool…">Benvenuto in VTool. Ricerca pronta.</textarea>
+<div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem;align-items:center">
+<button class="btn" id="ttsSpeak" type="button">▶ Parla</button>
+<button class="chip" id="ttsStop" type="button">⏹ Stop</button>
+<label>Voce <select id="ttsVoice"></select></label>
+<label>Velocità <input id="ttsRate" type="range" min="0.5" max="1.6" step="0.02" value="0.98"></label>
+<label><input id="ttsAuto" type="checkbox"> Leggi risposte chat</label>
+</div><p id="ttsStatus" style="color:var(--mut)"></p></div></section>
+<section style="max-width:820px;margin:1rem auto;padding:0 1rem">
+<div style="border:1px solid var(--line);border-radius:16px;padding:1rem;background:var(--glass)">
+<h2 style="margin:.2rem 0">🎨 Temi stagionali + suoni</h2>
+<div id="themeBar" style="display:flex;gap:.5rem;flex-wrap:wrap"></div>
+<p style="color:var(--mut)">8 temi (Natale, Halloween scheletrico, Inverno, Capodanno, Primavera, Estate, Autunno, Mono) con audio generati via WebAudio. Streaming 8K solo se la sorgente offre 4320p.</p>
+</div></section>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
@@ -660,7 +679,67 @@ $("#chatForm").onsubmit=async e=>{e.preventDefault();const q=$("#chatQ").value.t
  const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
   body:JSON.stringify({question:q,lens:lensData})});const d=await r.json();
  $("#chatLog").innerHTML+=`<div class="msg">${esc(d.answer||d.error||"")}</div>`;
- $("#chatLog").scrollTop=1e9;};
+ $("#chatLog").scrollTop=1e9;if($("#ttsAuto")&&$("#ttsAuto").checked&&d.answer)tts.speak(d.answer);};
+
+// --- TTS voce navigatore (Web Speech API) ---
+const tts={voices:[],pick(){const s=$("#ttsVoice");return this.voices.find(v=>v.name===s.value)||this.voices[0]},
+ load(){if(!("speechSynthesis" in window)){$("#ttsStatus").textContent="Web Speech API non disponibile in questo browser";return}
+  const all=speechSynthesis.getVoices();this.voices=all.filter(v=>v.lang&&v.lang.toLowerCase().startsWith("it"));
+  if(!this.voices.length)this.voices=all;
+  this.voices.sort((a,b)=>(/google/i.test(b.name)-/google/i.test(a.name)));
+  $("#ttsVoice").innerHTML=this.voices.map(v=>`<option>${esc(v.name)} (${esc(v.lang)})</option>`).join("");
+  [...$("#ttsVoice").options].forEach((o,i)=>o.value=this.voices[i].name);
+  const g=this.voices.findIndex(v=>/google.*ital/i.test(v.name));if(g>=0)$("#ttsVoice").selectedIndex=g;
+  $("#ttsStatus").textContent=this.voices.length?("Voce: "+(this.pick()?.name||"italiana")):"Nessuna voce italiana trovata";},
+ async speak(text){if(!("speechSynthesis" in window))return;speechSynthesis.cancel();
+  let plan=null;try{plan=await (await fetch("/api/tts/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})})).json()}catch(e){}
+  const chunks=plan&&plan.utterances?plan.utterances.map(u=>u.text):[text];
+  for(const c of chunks){const u=new SpeechSynthesisUtterance(c);u.lang="it-IT";
+   u.rate=parseFloat($("#ttsRate").value||"0.98");u.pitch=1;const v=this.pick();if(v)u.voice=v;
+   speechSynthesis.speak(u);}}};
+if("speechSynthesis" in window){tts.load();speechSynthesis.onvoiceschanged=()=>tts.load();}
+$("#ttsSpeak").onclick=()=>tts.speak($("#ttsText").value);
+$("#ttsStop").onclick=()=>speechSynthesis.cancel();
+window.vtoolSpeak=t=>tts.speak(t);
+
+
+// --- Temi stagionali + WebAudio (mirror di frontend/src/themes.ts) ---
+const VTHEMES={natale:["🎄 Natale",{"--bg":"#07130c","--fg":"#fff8ec","--acc1":"#e63946","--acc2":"#ffd166"},["jingle","bell"]],
+halloween:["💀 Halloween",{"--bg":"#0d0714","--fg":"#f3e9ff","--acc1":"#ff8c00","--acc2":"#e8e3d9"},["bone","ghost","owl","thunder","creak"]],
+inverno:["❄️ Inverno",{"--bg":"#08121e","--fg":"#eef7ff","--acc1":"#7fd4ff","--acc2":"#ffffff"},["wind","ice"]],
+capodanno:["🎆 Capodanno",{"--bg":"#0a0a14","--fg":"#fffbe8","--acc1":"#ffd166","--acc2":"#ff5d8f"},["firework","pop"]],
+primavera:["🌸 Primavera",{"--bg":"#101a12","--fg":"#f4fff4","--acc1":"#ff8fab","--acc2":"#b7e4c7"},["chime","sparkle"]],
+estate:["☀️ Estate",{"--bg":"#0b1620","--fg":"#fffdf2","--acc1":"#ffb703","--acc2":"#00b4d8"},["waves","sparkle"]],
+autunno:["🍂 Autunno",{"--bg":"#171008","--fg":"#fff4e6","--acc1":"#e76f51","--acc2":"#f4a261"},["rain","owl"]],
+mono:["◐ Mono B/N",{"--bg":"#0a0a0a","--fg":"#fafafa","--acc1":"#fafafa","--acc2":"#d4d4d4"},["click","bell"]]};
+let AC=null;function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();return AC}
+function tone(f,d,type="sine",g=.12,slide,delay=0){const a=ac(),t=a.currentTime+delay,o=a.createOscillator(),gn=a.createGain();
+ o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
+ gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(gn).connect(a.destination);o.start(t);o.stop(t+d)}
+function noiseS(d,ff,g=.12,type="lowpass",delay=0){const a=ac(),t=a.currentTime+delay,len=a.sampleRate*d,
+ buf=a.createBuffer(1,len,a.sampleRate),ch=buf.getChannelData(0);for(let i=0;i<len;i++)ch[i]=Math.random()*2-1;
+ const s=a.createBufferSource();s.buffer=buf;const f=a.createBiquadFilter();f.type=type;f.frequency.value=ff;
+ const gn=a.createGain();gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(.0001,t+d);
+ s.connect(f).connect(gn).connect(a.destination);s.start(t)}
+const VSOUNDS={jingle:()=>[1318,1568,2093].forEach((f,i)=>tone(f,.35,"triangle",.12,0,i*.12)),
+bell:()=>tone(1046,1.2),bone:()=>{for(let i=0;i<7;i++)noiseS(.05,3200,.16,"highpass",i*.07)},
+ghost:()=>tone(620,1.4,"sine",.14,310),owl:()=>{tone(340,.3);tone(300,.45,"sine",.14,0,.4)},
+thunder:()=>noiseS(1.6,140,.3),creak:()=>tone(180,.7,"sawtooth",.05,90),
+firework:()=>{noiseS(.25,900,.25);tone(90,.8,"sine",.2,45,.05)},
+pop:()=>tone(500,.12,"sine",.12,900),waves:()=>noiseS(2.2,500,.14),
+wind:()=>noiseS(2,700,.1,"bandpass"),rain:()=>noiseS(2,1800,.07,"highpass"),
+ice:()=>[2093,2637].forEach((f,i)=>tone(f,.5,"sine",.07,0,i*.1)),
+chime:()=>tone(1318,.8),sparkle:()=>[1568,2093].forEach((f,i)=>tone(f,.3,"sine",.08,0,i*.09)),
+click:()=>tone(1200,.06,"square",.06)};
+function applyVTheme(id){const th=VTHEMES[id];if(!th)return;
+ for(const[k,v]of Object.entries(th[1]))document.documentElement.style.setProperty(k,v);
+ document.body.style.background=th[1]["--bg"];localStorage.setItem("vtool-theme",id);
+ th[2].forEach((s,i)=>setTimeout(()=>VSOUNDS[s]&&VSOUNDS[s](),i*350));}
+$("#themeBar").innerHTML=Object.entries(VTHEMES).map(([id,th])=>
+ `<button class="chip" onclick="applyVTheme('${id}')">${th[0]}</button>`).join("");
+const savedTheme=localStorage.getItem("vtool-theme");if(savedTheme&&VTHEMES[savedTheme]){
+ for(const[k,v]of Object.entries(VTHEMES[savedTheme][1]))document.documentElement.style.setProperty(k,v);}
+
 loadStats();loadProfiles();loadSettings();
 </script></body></html>
 """
@@ -718,6 +797,23 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
             parsed = urlparse(self.path)
             if parsed.path == "/":
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif parsed.path == "/icon.svg":
+                from pathlib import Path as _P
+                icon = _P(__file__).resolve().parent.parent / "assets" / "icon.svg"
+                if icon.exists():
+                    self._send(icon.read_bytes(), "image/svg+xml")
+                else:
+                    self._json({"error": "icon not found"}, 404)
+            elif parsed.path.startswith(("/api/v2/", "/v1/")):
+                from .api import dispatch
+                code, obj = dispatch("GET", parsed.path)
+                self._json(obj, code)
+            elif parsed.path == "/api/health":
+                from . import __version__
+                from .tts import backend_status, TTSConfig
+                self._json({"ok": True, "version": __version__,
+                            "tts": backend_status(
+                                TTSConfig.from_settings(load_settings()))})
             elif parsed.path == "/api/search":
                 params = parse_qs(parsed.query)
                 q = params.get("q", [""])[0]
@@ -794,7 +890,23 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                 data = json.loads(self.rfile.read(length) or b"{}")
             except ValueError:
                 data = {}
-            if self.path == "/api/settings":
+            if self.path.startswith(("/api/v2/", "/v1/")):
+                from .api import dispatch
+                code, obj = dispatch("POST", self.path, data)
+                self._json(obj, code)
+            elif self.path in ("/api/tts/plan", "/api/tts"):
+                from .tts import TTSConfig, speech_plan, synthesize
+                cfg = TTSConfig.from_settings(load_settings())
+                if self.path == "/api/tts/plan":
+                    self._json(speech_plan(data.get("text", ""), cfg))
+                else:
+                    self._json(synthesize(data.get("text", ""), cfg=cfg))
+            elif self.path == "/api/tools/subtitles":
+                from .tools_extra import convert_subtitles
+                self._json(convert_subtitles(data.get("text", ""),
+                           data.get("format", "vtt"),
+                           int(data.get("shift_ms") or 0)))
+            elif self.path == "/api/settings":
                 self._json(update_settings(data).to_dict())
                 refresh_agent()
             elif self.path == "/api/images/download":
