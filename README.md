@@ -129,3 +129,8 @@ candidate video metadata, with calibrated confidence (never 100%).
 ## Brand icon
 
 Hand-drawn in code (no image generation): two open-ended wrenches leaning into a **V**, black & white, slightly uneven ink strokes — [`assets/icon.svg`](assets/icon.svg). Export PNG/ICO with `python tools/make_icon.py` (Pillow, deterministic hand jitter).
+
+
+## TTS, API, Strata/OpenCode, QA
+
+Navigator-style Italian TTS, expanded local backend API (`/api/v2`, OpenAI-compatible `/v1`), configurable Strata/OpenCode integrations, computer/game tools and full offline QA (`python -m vtool qa`). See [docs/TTS_API_QA.md](docs/TTS_API_QA.md).

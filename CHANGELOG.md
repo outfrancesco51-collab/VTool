@@ -8,3 +8,6 @@
 ML PyTorch ranker, RAG chatbot, Openverse/Europeana, keyword boost,
 Qwen3-VL abliterated catalog + local server frame search, PyInstaller
 launcher fix.
+
+## 6.5 TTS/API/QA
+- TTS, API v2/v1, Strata/OpenCode, QA

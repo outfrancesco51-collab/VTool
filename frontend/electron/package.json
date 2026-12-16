@@ -1,0 +1,22 @@
+{
+  "name": "vtool-desktop",
+  "version": "6.5.0",
+  "description": "VTool desktop (Electron shell over the local VTool web UI)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.vtool.desktop",
+    "productName": "VTool",
+    "files": ["main.js", "preload.js"],
+    "win": {"target": "nsis"},
+    "linux": {"target": ["AppImage", "deb"]},
+    "mac": {"target": "dmg"}
+  }
+}

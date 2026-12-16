@@ -44,6 +44,13 @@ class Settings:
     quantization: str = "4bit"          # 4bit | 8bit | none
     cache_dir: str = ""                 # cache SSD (vuoto = ~/.vtool/cache)
     cache_max_mb: int = 2048            # clamp 64..65536
+    tts_backend: str = "webspeech"      # webspeech | piper | gtts | auto
+    tts_lang: str = "it-IT"
+    tts_rate: float = 0.98              # clamp 0.5..2.0
+    tts_pitch: float = 1.0
+    tts_volume: float = 1.0
+    tts_voice_hint: str = "Google italiano"
+    tts_enabled: bool = True
 
     def to_dict(self) -> dict:
         """Serializza in dict JSON-compatibile."""
@@ -114,6 +121,22 @@ def _apply(s: Settings, patch: dict) -> None:
             s.vram_gb = max(2.0, min(80.0, float(patch["vram_gb"])))
         if "cache_max_mb" in patch:
             s.cache_max_mb = max(64, min(65536, int(patch["cache_max_mb"])))
+    except (TypeError, ValueError):
+        pass
+    if patch.get("tts_backend") in ("webspeech", "piper", "gtts", "auto"):
+        s.tts_backend = patch["tts_backend"]
+    for _k in ("tts_lang", "tts_voice_hint"):
+        if isinstance(patch.get(_k), str) and patch[_k].strip():
+            setattr(s, _k, patch[_k].strip()[:80])
+    if "tts_enabled" in patch:
+        s.tts_enabled = _as_bool(patch["tts_enabled"], s.tts_enabled)
+    try:
+        if "tts_rate" in patch:
+            s.tts_rate = max(0.5, min(2.0, float(patch["tts_rate"])))
+        if "tts_pitch" in patch:
+            s.tts_pitch = max(0.5, min(2.0, float(patch["tts_pitch"])))
+        if "tts_volume" in patch:
+            s.tts_volume = max(0.0, min(1.0, float(patch["tts_volume"])))
     except (TypeError, ValueError):
         pass
     if isinstance(patch.get("profile"), str):
