@@ -57,7 +57,9 @@ def recommend(vram_gb: float = 8.0, prefer_quality: bool = False) -> dict:
 def launch_commands(spec: VisionModelSpec = RECOMMENDED) -> dict:
     return {
      "ollama": f"ollama run hf.co/{spec.repo}:{spec.quant}",
-     "llama_cpp": f"llama-server -hf {spec.repo}:{spec.quant} -c 8192 --host 127.0.0.1 --port 8080",
+     "llama_cpp": f"llama-server -hf {spec.repo}:{spec.quant} --mmproj-auto -c 8192 --host 127.0.0.1 --port 8080",
+     "hf_url": f"https://huggingface.co/{spec.repo}",
+     "mmproj": "Scarica anche mmproj-Q8_0 (~0.9GB): senza projector la visione non parte in llama.cpp.",
      "env": {"VTOOL_VISION_SERVER":"http://127.0.0.1:8080/v1",
              "VTOOL_VISION_MODEL":spec.repo},
      "note":"Download/avvio solo su azione esplicita dell'utente."}

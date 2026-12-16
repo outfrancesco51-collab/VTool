@@ -30,6 +30,8 @@ class RagIndex:
         qn=math.sqrt(sum(v*v for v in qv.values())) or 1; scored=[]
         for i,d in enumerate(self.docs):
             s=sum(qv[w]*d["vec"].get(w,0) for w in qv)/(qn*d["norm"])
+            if question.lower() in d["text"].lower(): s+=0.25
+            if any(w in d["channel"].lower() for w in q): s+=0.15
             if s>0: scored.append((s,i,d))
         return [{"score":round(s,4),"citation":i+1,**{k:d[k] for k in ("title","channel","url","platform")}} 
                 for s,i,d in sorted(scored,reverse=True)[:top_k]]
@@ -44,5 +46,13 @@ class RagIndex:
         return {"answer":"Dai risultati/metadati indicizzati:\n"+"\n".join(lines),
                 "citations":hits,"grounded":True,
                 "note":"Risposta estrattiva RAG: solo evidenze citate, link esatti."}
+    def save(self,path):
+        import json,pathlib; pathlib.Path(path).write_text(json.dumps(
+          [{k:d[k] for k in ("title","channel","url","platform","text")} for d in self.docs],ensure_ascii=False))
+    @classmethod
+    def load(cls,path):
+        import json,pathlib; docs=json.loads(pathlib.Path(path).read_text())
+        return cls([{"title":d["title"],"channel":d["channel"],"url":d["url"],
+                     "platform":d["platform"],"description":d["text"]} for d in docs])
 def rag_answer(question,results=None,lens=None): return RagIndex(results,lens).answer(question)
 __all__=["RagIndex","rag_answer"]
