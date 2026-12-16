@@ -1,10 +1,12 @@
-import unittest, tempfile, os
+import unittest, tempfile, os, importlib.util
 from vtool.ml_ranker import train_ranker, rank_results, features
 from vtool.rag_chat import rag_answer
 from vtool.providers import parse_openverse, parse_europeana, DEFAULT_SITES
 from vtool.query import keyword_boost_plan
 from vtool.vision_models import compare_qwen3_vs_25
 class T(unittest.TestCase):
+ @unittest.skipUnless(importlib.util.find_spec("numpy"),
+                      "numpy richiesto dal ML ranker (in requirements.txt)")
  def test_ml_train_rank(self):
   ex=[{"query":"conan film","result":{"title":"Conan film completo","channel":"x","url":"https://a/1","platform":"youtube","views":1000},"label":1},
       {"query":"conan film","result":{"title":"ricetta pasta","channel":"y","url":"https://a/2","platform":"youtube"},"label":0}]*20

@@ -1,16 +1,15 @@
-# Dipendenza principale: motore di ricerca/download multi-sito
+# Dipendenze principali
 yt-dlp>=2024.8.6
+# numpy e' richiesto da DRL/PPO (vtool/drl.py) e dal ML ranker
+# (vtool/ml_ranker.py, fallback senza torch): senza, quei moduli e
+# i loro test non possono girare. Prima era commentato come
+# opzionale e la CI falliva con ModuleNotFoundError: numpy.
+numpy>=1.26
 
 # --- Visione artificiale (opzionale, pesante) -------------------------
 # Abilita analisi thumbnail/frame con OpenCV + YOLOv5 (oggetti COCO
 # generici, nessun riconoscimento facciale). Senza queste, VTool
 # funziona in modalita' testuale completa.
-# Installazione:  pip install opencv-python numpy torch
+# Installazione:  pip install opencv-python torch
 # opencv-python>=4.8
-# numpy>=1.26
 # torch>=2.0          # YOLOv5 via torch.hub ultralytics/yolov5
-# --- DRL/PPO (opzionale, leggero) -------------------------------------
-# Gli agenti DQN e PPO di vtool/drl.py sono scritti da zero in numpy
-# puro (MLP con backprop manuale, replay, GAE): basta numpy, niente
-# torch obbligatorio. Senza numpy, fallback automatico al RL tabulare.
-# numpy>=1.26
