@@ -1,5 +1,7 @@
 # VTool
 
+<p align="center"><img src="assets/icon.svg" width="128" alt="VTool icon — hand-drawn wrench V"></p>
+
 **VTool is an advanced open-source AI video finder and downloader.** Type a person, a channel, keywords, an image, a frame, or an MP4: VTool searches many sites at once, understands the query, ranks results with reinforcement learning that learns your taste, analyzes frames locally, and downloads what you have the rights to.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-black)
@@ -122,3 +124,8 @@ candidate video metadata, with calibrated confidence (never 100%).
 - Qwen3-VL vs Qwen2.5-VL: Qwen3-VL wins (256K context, long-video
   timestamps, wider multilingual OCR, normalized grounding); 2.5-VL
   abliterated stays as a mature fallback in the catalog.
+
+
+## Brand icon
+
+Hand-drawn in code (no image generation): two open-ended wrenches leaning into a **V**, black & white, slightly uneven ink strokes — [`assets/icon.svg`](assets/icon.svg). Export PNG/ICO with `python tools/make_icon.py` (Pillow, deterministic hand jitter).
