@@ -92,7 +92,7 @@ jobs:
       - name: Rename asset
         shell: bash
         run: |
-          mv "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
+          cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
           ls -lh dist/
       - name: Build Windows installer (Inno Setup, default C:\\VTool)
         if: matrix.os == 'windows-latest'
@@ -106,8 +106,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'windows-latest'
         with:
-          name: VTool-Setup-6.5.0.57.exe
-          path: dist-installer/VTool-Setup-6.5.0.57.exe
+          name: VTool-Setup-6.5.0.58.exe
+          path: dist-installer/VTool-Setup-6.5.0.58.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Calcola tag
         id: tag
-        run: echo "tag=v6.5.0.57" >> "$GITHUB_OUTPUT"
+        run: echo "tag=v6.5.0.58" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           pattern: VTool-*
