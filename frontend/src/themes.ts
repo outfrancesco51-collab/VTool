@@ -52,7 +52,7 @@ export const THEMES: VToolTheme[] = [
             "--acc2": "#d4d4d4", "--acc3": "#737373" } },
 ];
 export function themeById(id: string): VToolTheme {
-  return THEMES.find((t) => t.id === id) || THEMES[THEMES.length - 1];
+  return THEMES.find((t) => t.id === id) ?? THEMES[THEMES.length - 1]!;
 }
 export function applyTheme(id: string, root: HTMLElement): VToolTheme {
   const theme = themeById(id);

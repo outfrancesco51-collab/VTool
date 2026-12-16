@@ -11,9 +11,9 @@
 
 > **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects and face *presence* only — **never facial recognition or person identification**.
 
-## What's new in v6.5.0.57 — Windows installer
+## What's new in v6.5.0.58 — TypeScript pages, C++ extra, PATH installer
 
-Download `VTool-Setup-6.5.0.57.exe`: installs by default in `C:\VTool` (path selectable), Desktop/Start shortcuts, uninstaller included.
+Download `VTool-Setup-6.5.0.58.exe`: installs by default in `C:\VTool` (path selectable), adds the install folder to the system `PATH` (so `VTool` runs from any terminal), Desktop/Start shortcuts, uninstaller included. Multi-page TypeScript UI (Home, Search, Anime Party WebRTC, offline Music, Library, Settings), Electron party window, expanded C++20 native core (audio features, palette k-means, RRF fusion).
 
 ## v6.5.0 — all-in-one
 

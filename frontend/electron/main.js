@@ -1,7 +1,7 @@
 // VTool Desktop: shell Electron sopra la UI web locale di VTool.
 // Avvia il backend Python (python -m vtool web) se non gia' attivo,
 // poi carica http://127.0.0.1:8765 in una finestra nativa sicura.
-const { app, BrowserWindow, shell } = require("electron");
+const { app, BrowserWindow, shell, Menu } = require("electron");
 const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -47,7 +47,23 @@ async function createWindow() {
   await win.loadURL(URL);
 }
 
-app.whenReady().then(createWindow);
+async function createPartyWindow() {
+  await ensureBackend();
+  const win = new BrowserWindow({ width: 1100, height: 800, backgroundColor: "#0a0a0a",
+    title: "VTool Anime Party",
+    webPreferences: { preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  await win.loadURL(`${URL}/#/anime-party`);
+}
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: "VTool", submenu: [
+      { label: "Home", click: createWindow },
+      { label: "Anime Party (WebRTC)", click: createPartyWindow },
+      { label: "Musica offline", click: async () => { await createWindow(); } },
+      { type: "separator" }, { role: "quit" } ] } ]));
+  createWindow();
+});
 app.on("window-all-closed", () => {
   if (backend) backend.kill();
   if (process.platform !== "darwin") app.quit();

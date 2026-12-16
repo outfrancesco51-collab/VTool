@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "vtool_native.hpp"
+#include "vtool_extra.hpp"
 
 using namespace vtool_native;
 
@@ -72,6 +73,16 @@ int main() {
     CHECK(near[0].first == 0 && near[0].second == 0);
     CHECK(near[1].first == 1 && near[1].second == 1);
 
+    // Extra: audio features, palette, RRF, EMA, frame diff.
+    const std::vector<double> wave{1,-1,1,-1};
+    CHECK(std::abs(vtool_extra::rms(wave)-1.0)<1e-12);
+    CHECK(vtool_extra::peak(wave)==1.0);
+    CHECK(vtool_extra::zero_crossing_rate(wave)==1.0);
+    CHECK(vtool_extra::frame_diff(wave,wave)==0.0);
+    const std::vector<double> px{255,0,0, 250,10,10, 0,0,255, 10,10,250};
+    CHECK(vtool_extra::palette_kmeans(px,2).size()==2);
+    CHECK(vtool_extra::rrf_fuse({{1,2},{2,3}})[0].first==2);
+    CHECK(vtool_extra::ema(wave,1.0).size()==4);
     std::printf(failures ? "%d failure(s)\n" : "all native tests passed\n",
                 failures);
     return failures ? 1 : 0;

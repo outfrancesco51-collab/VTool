@@ -1,3 +1,9 @@
+## 6.5.0.58
+- TypeScript multi-page UI + party/music clients; Electron Anime Party window/menu.
+- C++ extra header: RMS/peak/ZCR, frame diff, palette k-means, RRF, EMA + tests.
+- Installer adds install dir (default C:\\VTool) to PATH (Inno registry + PowerShell user PATH).
+- CI fix: PyInstaller asset copied not moved, so Inno Setup finds dist/VTool.exe.
+
 ## 6.5.0.57
 - Windows installer (Inno Setup) default C:\VTool, selectable path, shortcuts, uninstaller; PowerShell fallback.
 
