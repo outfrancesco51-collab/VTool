@@ -509,6 +509,13 @@ def cmd_frame(args) -> int:
     return 0
 
 
+def cmd_vision_model(args) -> int:
+    import json as _json
+    from .vision_models import catalog_dict
+    print(_json.dumps(catalog_dict(args.vram), ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -683,7 +690,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("frame", help="cerca il video da un frame")
     p.add_argument("path")
     p.set_defaults(func=cmd_frame)
-    for _name in ("llm", "qwen", "lens", "frame"):
+    p = sub.add_parser("vision-model", help="catalogo vision abliterated/Qwen3-VL e piano 8GB")
+    p.add_argument("--vram", type=float, default=8.0)
+    p.set_defaults(func=cmd_vision_model)
+    for _name in ("llm", "qwen", "lens", "frame", "vision-model"):
         sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)

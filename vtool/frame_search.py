@@ -75,7 +75,7 @@ __all__ = [
     "FrameSearchError", "VisionConfig", "available",
     "vision_model_status", "extract_frame_features", "analyze_frame",
     "build_frame_queries", "rank_candidates", "search_frame",
-    "find_video_from_frame", "clear_vision_cache",
+    "find_video_from_frame", "search_from_frame", "clear_vision_cache",
 ]
 
 PRIVACY_NOTICE = (
@@ -143,10 +143,11 @@ class VisionConfig:
     device: str = "auto"            # auto | cpu | cuda
     max_new_tokens: int = 256
     allow_download: bool = False
+    server_url: str = ""  # es. http://127.0.0.1:8080/v1 (llama.cpp/Ollama)
 
     @property
     def configured(self) -> bool:
-        return bool(self.model_id.strip())
+        return bool(self.model_id.strip() or self.server_url.strip())
 
     @property
     def local_files_only(self) -> bool:
@@ -164,6 +165,7 @@ class VisionConfig:
             model_id=str(env.get("VTOOL_VISION_MODEL", "")).strip(),
             device=device if device in ("auto", "cpu", "cuda") else "auto",
             max_new_tokens=max(16, min(1024, tokens)),
+            server_url=str(env.get("VTOOL_VISION_SERVER", "")).strip().rstrip("/"),
             allow_download=str(
                 env.get("VTOOL_VISION_ALLOW_DOWNLOAD", "")).strip().lower()
             in ("1", "true", "yes", "si", "sì", "on"))
@@ -173,6 +175,7 @@ class VisionConfig:
                 "device": self.device,
                 "max_new_tokens": self.max_new_tokens,
                 "allow_download": self.allow_download,
+                "server_url": self.server_url,
                 "local_files_only": self.local_files_only}
 
 
@@ -396,7 +399,26 @@ def clear_vision_cache() -> None:
     _VISION_CACHE.clear()
 
 
+def _server_vision_backend(config: VisionConfig):
+    """Backend OpenAI-compat locale (llama.cpp/Ollama, GGUF abliterated)."""
+    import base64, urllib.request
+    def backend(data: bytes, prompt: str) -> str:
+        fmt=_sniff_format(data); mime="image/png" if fmt=="png" else "image/jpeg"
+        payload={"model":config.model_id or "local-vision","temperature":0,
+         "max_tokens":config.max_new_tokens,
+         "messages":[{"role":"user","content":[
+           {"type":"text","text":prompt},
+           {"type":"image_url","image_url":{"url":f"data:{mime};base64,"+base64.b64encode(data).decode()}}]}]}
+        req=urllib.request.Request(config.server_url+"/chat/completions",
+          data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+        with urllib.request.urlopen(req,timeout=120) as r:
+            out=json.loads(r.read().decode())
+        return out["choices"][0]["message"]["content"]
+    return backend
+
 def _default_vision_loader(config: VisionConfig):
+    if config.server_url:
+        return _server_vision_backend(config)
     """Carica un modello vision open con transformers, solo locale.
 
     Unico punto con import pesanti. ``local_files_only`` segue la
@@ -1320,3 +1342,4 @@ def search_frame(source, *, search_fn=None, search_backend: str = "auto",
 
 # Alias descrittivo.
 find_video_from_frame = search_frame
+search_from_frame = search_frame  # alias usato da CLI/video_analysis

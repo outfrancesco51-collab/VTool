@@ -54,3 +54,22 @@ multimodal ─► qwen_multimodal.py · native/ C++20 · frontend/ TypeScript ·
 ## License
 
 MIT. Model weights keep their own licenses.
+
+## Vision model abliterated (frame / photo reverse search)
+
+Recommended for 8 GB VRAM: **Qwen3-VL-8B-Instruct-abliterated-v2 GGUF
+Q4_K_M** (`mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF`,
+~5.0 GB file, ~6.7 GB at 8K context; Q5_K_M ~7.6 GB is tighter).
+Run it locally yourself (VTool never auto-downloads models):
+
+```bash
+llama-server -hf mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF:Q4_K_M -c 8192 --host 127.0.0.1 --port 8080
+export VTOOL_VISION_SERVER=http://127.0.0.1:8080/v1
+export VTOOL_VISION_MODEL=mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF
+python -m vtool vision-model --vram 8
+python -m vtool frame path/to/frame.png
+```
+
+The model describes objects/scene/visible text only — no facial
+recognition or person identification. Probable author comes only from
+candidate video metadata, with calibrated confidence (never 100%).
