@@ -15,6 +15,8 @@
 
 Download `VTool-Setup-6.5.0.58.exe`: installs by default in `C:\VTool` (path selectable), adds the install folder to the system `PATH` (so `VTool` runs from any terminal), Desktop/Start shortcuts, uninstaller included. Multi-page TypeScript UI (Home, Search, Anime Party WebRTC, offline Music, Library, Settings), Electron party window, expanded C++20 native core (audio features, palette k-means, RRF fusion).
 
+**No Python?** From a repo/ZIP copy, `bootstrap\bootstrap.bat --yes` (Windows) or `./bootstrap/bootstrap.sh --yes` (Linux/macOS) runs VTool from a temporary environment: it reuses Python ≥ 3.11 if present, otherwise on Windows it downloads the official python.org embeddable package — never silently: it shows URLs/checksums and asks first (`--yes` skips). See `bootstrap/README.md`. CI also builds Electron desktop ZIPs (`VTool-Electron-windows-x64.zip`, `VTool-Electron-linux-x64.zip`).
+
 ## v6.5.0 — all-in-one
 
 - **All-in-one hub** (`vtool/all_in_one.py`, `python -m vtool allinone tools`):

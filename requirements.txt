@@ -5,6 +5,11 @@ yt-dlp>=2024.8.6
 # i loro test non possono girare. Prima era commentato come
 # opzionale e la CI falliva con ModuleNotFoundError: numpy.
 numpy>=1.26
+# Pillow e' richiesto da tools/make_icon.py (genera assets/icon.ico per
+# PyInstaller/Inno Setup: senza, lo step installer Windows crashava con
+# ModuleNotFoundError: PIL) e usato a runtime dai moduli visione
+# (lens/frame_search/enhance/animation, import lazy con fallback).
+Pillow>=10.3,<12
 
 # --- Visione artificiale (opzionale, pesante) -------------------------
 # Abilita analisi thumbnail/frame con OpenCV + YOLOv5 (oggetti COCO

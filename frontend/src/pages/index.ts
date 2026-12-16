@@ -1,11 +1,24 @@
 /** Multi-page UI (hash router): Home, Search, Anime Party, Music, Library, Settings. */
 import { party, PartyPeer } from "../party-client.js";
 import { music, fmtDuration, type Track } from "../music-client.js";
+import { renderSearchMlDashboard } from "./search-dashboard.js";
+import { renderProviders } from "./providers.js";
+import { renderRankingExplain } from "./ranking-explain.js";
+import { renderSearchSettings } from "./search-settings.js";
 
-export type PageId = "home" | "search" | "anime-party" | "music" | "library" | "settings";
+export { renderSearchMlDashboard } from "./search-dashboard.js";
+export { renderProviders } from "./providers.js";
+export { renderRankingExplain } from "./ranking-explain.js";
+export { renderSearchSettings } from "./search-settings.js";
+
+export type PageId = "home" | "search" | "search-ml" | "providers" | "ranking-explain" | "search-settings" | "anime-party" | "music" | "library" | "settings";
 export const PAGES: { id: PageId; title: string; icon: string }[] = [
   { id: "home", title: "Home", icon: "⌂" },
   { id: "search", title: "Ricerca", icon: "⌕" },
+  { id: "search-ml", title: "Search ML", icon: "✦" },
+  { id: "providers", title: "Provider", icon: "⇄" },
+  { id: "ranking-explain", title: "Explain ranking", icon: "≡" },
+  { id: "search-settings", title: "Impostazioni ricerca", icon: "⚖" },
   { id: "anime-party", title: "Anime Party", icon: "▶" },
   { id: "music", title: "Musica offline", icon: "♪" },
   { id: "library", title: "Libreria", icon: "▦" },
@@ -82,7 +95,11 @@ export function renderSettings(root: HTMLElement): void {
   b.append(el("p", "Tema, qualità streaming (fino a 8K se la sorgente lo offre), modelli locali e TTS."));
 }
 const RENDER: Record<PageId, (r: HTMLElement) => void> = {
-  home: renderHome, search: renderSearch, "anime-party": renderAnimeParty,
+  home: renderHome, search: renderSearch,
+  "search-ml": renderSearchMlDashboard, providers: renderProviders,
+  "ranking-explain": renderRankingExplain,
+  "search-settings": renderSearchSettings,
+  "anime-party": renderAnimeParty,
   music: renderMusic, library: renderLibrary, settings: renderSettings,
 };
 export function startRouter(root: HTMLElement): void {

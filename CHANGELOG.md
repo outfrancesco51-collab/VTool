@@ -1,4 +1,7 @@
 ## 6.5.0.58
+- Build fix: Pillow in requirements + CI build deps (make_icon.py importava PIL), AppId Inno Setup GUID valido (prima conteneva `VTOOL65057`), PyInstaller via `installer/VTool.spec` (hidden-import espliciti, niente `--collect-submodules`, icona generata prima della build, UPX off).
+- CI: job Electron (Node 20, frontend typecheck/build, electron-builder `--dir`, ZIP Windows/Linux in release).
+- Bootstrap senza Python (`bootstrap/bootstrap.bat|.ps1|.sh`): venv temporaneo se Python ≥ 3.11 presente, embeddable ufficiale python.org verificato su Windows altrimenti; conferma prima di ogni download (`--yes` per saltarla), pulizia automatica.
 - TypeScript multi-page UI + party/music clients; Electron Anime Party window/menu.
 - C++ extra header: RMS/peak/ZCR, frame diff, palette k-means, RRF, EMA + tests.
 - Installer adds install dir (default C:\\VTool) to PATH (Inno registry + PowerShell user PATH).

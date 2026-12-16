@@ -9,6 +9,18 @@
 //       -> {"indices":[0,2],"scores":[...]}
 //   {"op":"nearest_hashes","hash":"0x..","hashes":["0x.."],"k":3}
 //       -> {"indices":[1],"distances":[2]}
+// Search/ML ops (vtool_search.hpp):
+//   {"op":"tokenize","text":"Città ep.3"}   -> {"tokens":["citta",...]}
+//   {"op":"expand","query":"canzone"}        -> {"terms":[{term,weight,source}]}
+//   {"op":"bm25","query":"gatto","docs":[{"title":..,"channel":..,
+//        "description":..,"platform":..,"url":..}],"k":3}
+//       -> {"indices":[..],"scores":[..],"explain":[".."]}
+//   {"op":"rrf","lists":[[1,2],[2,3]]}         -> {"indices":[2,..],"scores":[..]}
+//   {"op":"levenshtein","a":"vidoe","b":"video"} -> {"distance":2}
+//   {"op":"simhash","text":"gatto video"}    -> {"hash":"0x.."}
+//   {"op":"canonical_url","url":"https://youtu.be/abc"}
+//       -> {"canonical":"youtube.com/watch?v=abc"}
+//   {"op":"ndcg","relevances":[2,0,1],"k":3}  -> {"ndcg":0.96..}
 // Errors reply {"error":"..."} and processing continues with the next line.
 // Hashes travel as hex strings: a 64-bit hash does not survive JSON numbers
 // in every consumer. No third-party JSON library: the parser below covers
@@ -25,6 +37,7 @@
 #include <vector>
 
 #include "vtool_native.hpp"
+#include "vtool_search.hpp"
 
 namespace {
 
@@ -158,6 +171,24 @@ std::string join(const std::vector<T>& items, F fmt) {
     return out + "]";
 }
 
+
+std::string json_escape(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if (c == '"' || c == '\\') out += '\\';
+        if (c != '\n' && c != '\r') out += c;
+    }
+    return out;
+}
+
+std::string quoted(const std::string& s) {
+    return "\"" + json_escape(s) + "\"";
+}
+
+std::string field_or(const Json& obj, const std::string& key) {
+    return obj.has(key) ? obj.at(key).str() : std::string();
+}
+
 std::string handle(const Json& req) {
     using namespace vtool_native;
     const std::string op = req.at("op").str();
@@ -218,6 +249,104 @@ std::string handle(const Json& req) {
                join(idx, [](size_t i) { return std::to_string(i); }) +
                ",\"distances\":" +
                join(dist, [](int d) { return std::to_string(d); }) + "}";
+    }
+
+    if (op == "tokenize") {
+        const auto toks = vtool_search::tokenize(req.at("text").str());
+        return "{\"tokens\":" + join(toks, quoted) + "}";
+    }
+    if (op == "expand") {
+        std::vector<std::string> vocab;
+        if (req.has("vocabulary"))
+            for (const Json& v : req.at("vocabulary").arr())
+                vocab.push_back(v.str());
+        const auto terms =
+            vtool_search::expand_query(req.at("query").str(), vocab);
+        std::vector<std::string> parts;
+        for (const auto& t : terms)
+            parts.push_back("{\"term\":" + quoted(t.term) +
+                            ",\"weight\":" + num_str(t.weight) +
+                            ",\"source\":" + quoted(t.source) + "}");
+        return "{\"terms\":" +
+               join(parts, [](const std::string& x) { return x; }) + "}";
+    }
+    if (op == "bm25" || op == "rank") {
+        std::vector<vtool_search::Document> docs;
+        for (const Json& d : req.at("docs").arr()) {
+            vtool_search::Document doc;
+            doc.title = field_or(d, "title");
+            doc.channel = field_or(d, "channel");
+            doc.description = field_or(d, "description");
+            if (doc.description.empty()) doc.description = field_or(d, "snippet");
+            doc.platform = field_or(d, "platform");
+            if (doc.platform.empty()) doc.platform = field_or(d, "provider");
+            doc.url = field_or(d, "url");
+            if (d.has("views")) doc.views = d.at("views").num();
+            if (d.has("duration")) doc.duration = d.at("duration").num();
+            docs.push_back(std::move(doc));
+        }
+        const size_t k = req.has("k")
+                             ? static_cast<size_t>(req.at("k").num())
+                             : docs.size();
+        const double diversify =
+            req.has("diversify") ? req.at("diversify").num() : 0.0;
+        const auto ranked = vtool_search::advanced_rank(
+            req.at("query").str(), docs, nullptr, diversify);
+        std::vector<size_t> idx;
+        std::vector<double> scores;
+        std::vector<std::string> explains;
+        for (size_t i = 0; i < ranked.size() && i < k; ++i) {
+            idx.push_back(ranked[i].index);
+            scores.push_back(ranked[i].score);
+            explains.push_back(ranked[i].explain);
+        }
+        return "{\"indices\":" +
+               join(idx, [](size_t i) { return std::to_string(i); }) +
+               ",\"scores\":" + join(scores, num_str) +
+               ",\"explain\":" + join(explains, quoted) + "}";
+    }
+    if (op == "rrf") {
+        std::vector<vtool_search::RankedIds> lists;
+        for (const Json& list : req.at("lists").arr()) {
+            vtool_search::RankedIds ids;
+            for (const Json& v : list.arr())
+                ids.push_back(static_cast<size_t>(v.num()));
+            lists.push_back(std::move(ids));
+        }
+        std::vector<double> weights;
+        if (req.has("weights")) weights = numbers(req.at("weights"));
+        const auto fused = vtool_search::rrf_fuse(lists, weights);
+        std::vector<size_t> idx;
+        std::vector<double> scores;
+        for (const auto& [id, score] : fused) {
+            idx.push_back(id);
+            scores.push_back(score);
+        }
+        return "{\"indices\":" +
+               join(idx, [](size_t i) { return std::to_string(i); }) +
+               ",\"scores\":" + join(scores, num_str) + "}";
+    }
+    if (op == "levenshtein") {
+        const int d = vtool_search::edit_distance(req.at("a").str(),
+                                                  req.at("b").str());
+        return "{\"distance\":" + std::to_string(d) + "}";
+    }
+    if (op == "simhash") {
+        return "{\"hash\":\"" +
+               hex_hash(vtool_search::simhash64(req.at("text").str())) +
+               "\"}";
+    }
+    if (op == "canonical_url") {
+        return "{\"canonical\":" +
+               quoted(vtool_search::canonical_url(req.at("url").str())) + "}";
+    }
+    if (op == "ndcg") {
+        const auto rels = numbers(req.at("relevances"));
+        const size_t k = req.has("k")
+                             ? static_cast<size_t>(req.at("k").num())
+                             : rels.size();
+        return "{\"ndcg\":" + num_str(vtool_search::ndcg(rels, k)) +
+               ",\"mrr\":" + num_str(vtool_search::mrr(rels)) + "}";
     }
     throw std::invalid_argument("unknown op: " + op);
 }

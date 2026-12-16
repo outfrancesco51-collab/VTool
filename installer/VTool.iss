@@ -3,7 +3,10 @@
 #define MyAppPublisher "outfrancesco51-collab"
 #define MyAppExeName "VTool.exe"
 [Setup]
-AppId={{8F3A2B10-6C5D-4E57-9A01-VTOOL65057}}
+; AppId deve essere un GUID esadecimale valido: il precedente valore
+; conteneva "VTOOL65057" (lettere oltre la F) e Inno Setup lo rifiutava.
+; NON cambiarlo piu': identifica l'app per upgrade/disinstallazione.
+AppId={{8F3A2B10-6C5D-4E57-9A01-650570000001}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -22,6 +25,9 @@ ChangesEnvironment=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; Prerequisiti compilazione: dist\VTool.exe (PyInstaller, installer/VTool.spec)
+; e assets\icon.ico (python tools/make_icon.py, richiede Pillow).
+; La CI li genera entrambi prima di chiamare ISCC.
 SetupIconFile=..\assets\icon.ico
 [Languages]
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
