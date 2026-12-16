@@ -575,6 +575,38 @@ def cmd_search_plan(args) -> int:
     return 0
 
 
+def cmd_anim(args) -> int:
+    import json as _json
+    from .animation import (APPS, PaletteRL, export_palette, find_color,
+                            hex_to_rgb, import_palette, palette_from_image,
+                            parse_color_request, project_bundle,
+                            timing_plan)
+    if args.action == "apps":
+        out = {"apps": APPS}
+    elif args.action == "palette-frame":
+        out = palette_from_image(args.path, colors=args.colors)
+        if out.get("ok") and args.out:
+            out["export"] = export_palette(out["palette"], args.out)
+    elif args.action == "palette-import":
+        out = import_palette(args.path)
+    elif args.action == "color":
+        out = find_color(" ".join(args.request), base_hex=args.base or None)
+    elif args.action == "color-feedback":
+        rl = PaletteRL()
+        target = parse_color_request(" ".join(args.request))
+        base = hex_to_rgb(args.base)
+        proposal = rl.propose(base, target, explore=False)
+        out = rl.feedback(base, proposal, args.answer, target)
+    elif args.action == "bundle":
+        colors = import_palette(args.path).get("colors", []) if args.path else []
+        out = project_bundle(args.app, args.out or "vtool-anim-bundle.zip",
+                             colors, frames=args.frames, fps=args.fps)
+    else:  # timing
+        out = timing_plan(args.frames, fps=args.fps)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0 if out.get("ok", True) else 1
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -777,9 +809,24 @@ def main(argv=None) -> int:
     p = sub.add_parser("search-plan", help="piano ricerca avanzata federata")
     p.add_argument("query", nargs="+")
     p.set_defaults(func=cmd_search_plan)
+    p = sub.add_parser("anim", help="animazione: palette RL, OpenToonz/CSP/Procreate/Photoshop")
+    p.add_argument("action", choices=["apps", "palette-frame",
+                                      "palette-import", "color",
+                                      "color-feedback", "bundle", "timing"])
+    p.add_argument("request", nargs="*", default=[])
+    p.add_argument("--path", default="")
+    p.add_argument("--out", default="")
+    p.add_argument("--base", default="")
+    p.add_argument("--answer", default="almost",
+                   choices=["yes", "no", "almost", "quasi"])
+    p.add_argument("--app", default="opentoonz")
+    p.add_argument("--colors", type=int, default=8)
+    p.add_argument("--frames", type=int, default=24)
+    p.add_argument("--fps", type=int, default=12)
+    p.set_defaults(func=cmd_anim)
     for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml",
                   "allinone", "codegen", "agent-loop", "hardware",
-                  "search-plan"):
+                  "search-plan", "anim"):
         sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)

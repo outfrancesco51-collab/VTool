@@ -1,7 +1,7 @@
 # Changelog
 
 ## 6.5.0
-- All-in-one hub: game tools, local codegen, hardware planner (6GB VRAM), agent loop, advanced federated search. 291 tests.
+- All-in-one hub: game tools, local codegen, hardware planner (6GB VRAM), agent loop, advanced federated search, animation studio (OpenToonz/CSP/Procreate/Photoshop palettes, frame palette, RL colour finder yes/no/almost, xsheet/bundles).
 
 # Changelog
 ## 0.5.2

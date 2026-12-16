@@ -26,6 +26,8 @@ TOOL_REGISTRY = {
     "game_perf": "FPS / frame-time / resolution scaling math",
     "save_backup": "Plan (never silently run) a save-game backup",
     "mod_scan": "Scan a mod folder: files, sizes, suspicious scripts",
+    "animation": "OpenToonz/CSP/Procreate/Photoshop palettes, frame "
+                 "palette, RL colour finder, xsheet/timing, bundles",
 }
 
 

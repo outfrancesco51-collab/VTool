@@ -31,8 +31,16 @@
   search-plan "..."`): intent routing (video/image/audio/code/game/
   frame), provider fan-out weights, exact/intitle variants, negative
   terms, reciprocal-rank fusion with canonical-URL dedup.
-- Cleanup pass: stale caches removed, version unified at 6.5.0,
-  291 offline tests.
+- **Animation studio** (`vtool/animation.py`, `python -m vtool anim ...`,
+  docs/ANIMATION.md): OpenToonz / Clip Studio Paint / Procreate /
+  Photoshop palette interchange (.aco/.ase/.gpl/.swatches), palette
+  extraction from a frame (k-means++), hand-drawn non-generative
+  assist (stroke stabiliser, perspective guides, onion skin, xsheet
+  timing, project bundles) and an **RL colour finder**: ask for a
+  desaturated blue or a faded vivid red, answer yes/no/almost, and a
+  bandit+Q-learning policy over HSV nudges learns your taste with
+  mathematical scores (Gaussian HSV terms + DeltaE).
+- Cleanup pass: stale caches removed, version unified at 6.5.0.
 
 ## What's new in v0.5.0
 
