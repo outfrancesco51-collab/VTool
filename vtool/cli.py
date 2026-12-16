@@ -516,6 +516,15 @@ def cmd_vision_model(args) -> int:
     return 0
 
 
+def cmd_ml(args) -> int:
+    import json as _json
+    from .ml_ranker import train_ranker, torch_available
+    if args.action=="status":
+        print(_json.dumps({"torch":torch_available(),"model":"~/.vtool/ranker.pt"})); return 0
+    examples=[_json.loads(l) for l in open(args.path,encoding="utf-8") if l.strip()]
+    print(_json.dumps(train_ranker(examples,args.out),ensure_ascii=False,indent=2)); return 0
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -693,7 +702,10 @@ def main(argv=None) -> int:
     p = sub.add_parser("vision-model", help="catalogo vision abliterated/Qwen3-VL e piano 8GB")
     p.add_argument("--vram", type=float, default=8.0)
     p.set_defaults(func=cmd_vision_model)
-    for _name in ("llm", "qwen", "lens", "frame", "vision-model"):
+    p = sub.add_parser("ml", help="ranker ML PyTorch .pt / fallback numpy")
+    p.add_argument("action", choices=["status","train"]); p.add_argument("path", nargs="?", default="")
+    p.add_argument("--out", default="~/.vtool/ranker.pt"); p.set_defaults(func=cmd_ml)
+    for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml"):
         sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)

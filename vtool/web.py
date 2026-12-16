@@ -676,6 +676,7 @@ def _payload(results: list[VideoResult]) -> list[dict]:
     return out
 
 
+LAST_RESULTS=[]
 def make_handler(bandit, out_dir: str, use_vision: bool):
     state = {"agent": bandit}
 
@@ -738,6 +739,7 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                         from .vision import enrich_results
                         enrich_results(results, query=q)
                         results = rank(results, q, agent(), engine=s.scoring_engine)
+                    LAST_RESULTS.clear(); LAST_RESULTS.extend(_payload(results))
                     self._json({"query": q, "deep": deep,
                                 "analysis": analysis.to_dict(),
                                 "results": _payload(results)})
@@ -900,6 +902,9 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                         self._json(result)
                     else:
                         lens = data.get("lens") or {}
+                        if data.get("rag") or LAST_RESULTS:
+                            from .rag_chat import rag_answer
+                            self._json(rag_answer(data.get("question",""),LAST_RESULTS,lens)); return
                         if lens.get("kind") == "video" or "frames" in lens:
                             from .video_analysis import chat_about_video
                             self._json(chat_about_video(

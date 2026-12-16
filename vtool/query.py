@@ -863,3 +863,16 @@ def match_metadata(analysis: QueryAnalysis, title: str,
             "matched_entities": matched_entities,
             "intent_match": round(intent_match, 3),
             "keyword_bonus": bonus}
+
+def keyword_boost_plan(query, max_variants=16):
+    """Varianti spinte: frase esatta, intitle, autore, anno, operatori."""
+    a=analyze_query(query,max_variants=max_variants); out=[]; seen=set()
+    def add(q,w,why):
+        q=" ".join(str(q).split())
+        if q and q.lower() not in seen: seen.add(q.lower()); out.append({"query":q,"weight":w,"reason":why})
+    add(query,1.0,"originale"); add(f'"{query}"',.95,"frase esatta")
+    add(f"intitle:{query}",.9,"titolo")
+    for v in a.variants: add(v.text if hasattr(v,"text") else str(v),.8,"variante analisi")
+    kws=keywords_of(tokenize(normalize_text(query)))
+    if kws: add(" ".join(kws),.85,"solo keyword"); add(" ".join(kws[:3]),.7,"keyword core")
+    return out[:max_variants]

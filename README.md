@@ -73,3 +73,19 @@ python -m vtool frame path/to/frame.png
 The model describes objects/scene/visible text only — no facial
 recognition or person identification. Probable author comes only from
 candidate video metadata, with calibrated confidence (never 100%).
+
+## ML ranker, RAG chat, more providers
+
+- Custom PyTorch ranker (`vtool/ml_ranker.py`): train from feedback
+  JSONL (`python -m vtool ml train feedback.jsonl`) to
+  `~/.vtool/ranker.pt`; without torch it falls back to a NumPy MLP.
+  Ranking preserves exact result links.
+- RAG chatbot (`vtool/rag_chat.py`): extractive TF-IDF retrieval over
+  search results/metadata + Lens analysis, answers with citations and
+  exact links, says so when there is no evidence.
+- Providers: Openverse Audio added by default; Europeana activates
+  with `VTOOL_EUROPEANA_KEY`. Keyword boost plan adds exact-phrase /
+  intitle / core-keyword variants.
+- Qwen3-VL vs Qwen2.5-VL: Qwen3-VL wins (256K context, long-video
+  timestamps, wider multilingual OCR, normalized grounding); 2.5-VL
+  abliterated stays as a mature fallback in the catalog.

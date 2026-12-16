@@ -223,9 +223,9 @@ class TestSearchAllV5(unittest.TestCase):
             self.assertIn(site, DEFAULT_SITES)
             self.assertTrue(PROVIDER_INFO[site]["search"])
             self.assertFalse(PROVIDER_INFO[site]["url_only"])
-        # Openverse: solo immagini/audio. Europeana: richiede chiave.
-        self.assertNotIn("openverse", PROVIDER_INFO)
-        self.assertNotIn("europeana", PROVIDER_INFO)
+        # v0.5.1: Openverse Audio di default, Europeana con chiave env.
+        self.assertIn("openverse", DEFAULT_SITES)
+        self.assertIn("europeana", PROVIDER_INFO)
         # TED: nessuna API di ricerca pubblica -> URL-only.
         self.assertTrue(PROVIDER_INFO["ted"]["url_only"])
         results, errors = search_all(

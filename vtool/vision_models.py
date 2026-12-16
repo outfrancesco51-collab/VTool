@@ -34,6 +34,9 @@ CATALOG = (
  VisionModelSpec("qwen3-vl-4b-abliterated",
   "wangkanai/qwen3-vl-4b-instruct",4.0,"Q4_K_M",2.6,3.8,
   "Apache-2.0",True,"Fallback leggero smartphone/PC poca RAM (stima)."),
+ VisionModelSpec("qwen2.5-vl-7b-abliterated",
+  "huihui-ai/Qwen2.5-VL-7B-Instruct-abliterated",7.0,"Q4_K_M",4.7,6.2,
+  "Apache-2.0",True,"Generazione precedente: fallback maturo."),
  VisionModelSpec("qwen3-vl-8b-instruct-official",
   "Qwen/Qwen3-VL-8B-Instruct",8.0,"BF16/GGUF",5.0,6.7,
   "Apache-2.0",False,"Ufficiale non abliterated, transformers/Unsloth."),
@@ -60,6 +63,14 @@ def launch_commands(spec: VisionModelSpec = RECOMMENDED) -> dict:
      "note":"Download/avvio solo su azione esplicita dell'utente."}
 
 def catalog_dict(vram_gb: float = 8.0) -> dict:
-    return {"models":[m.to_dict() for m in CATALOG],
+    return {"comparison":compare_qwen3_vs_25(),"models":[m.to_dict() for m in CATALOG],
             "plan":recommend(vram_gb),"launch":launch_commands()}
 __all__=["CATALOG","RECOMMENDED","VisionModelSpec","recommend","launch_commands","catalog_dict"]
+
+def compare_qwen3_vs_25():
+    return {"winner":"Qwen3-VL","why":[
+      "Contesto nativo 256K e video lungo con timestamp testuali precisi",
+      "OCR multilingue molto piu' ampio (32 lingue) e grounding normalizzato",
+      "DeepStack + interleaved MRoPE: dettaglio fine e temporalita' migliori"],
+     "qwen2_5_vl":"Matura e leggera, ma OCR/video/grounding inferiori.",
+     "recommendation":"Qwen3-VL-8B abliterated v2 Q4_K_M su 8GB VRAM."}

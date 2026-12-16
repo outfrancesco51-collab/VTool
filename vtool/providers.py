@@ -69,13 +69,19 @@ PROVIDER_INFO = {
     "tiktok": {"name": "TikTok", "search": False, "url_only": True,
                "via": "URL diretto (yt-dlp)",
                "note": "URL-only: incolla il link del video."},
+    "openverse": {"name": "Openverse Audio", "search": True, "url_only": False,
+              "via": "API pubblica api.openverse.org/v1/audio",
+              "note": "Audio con licenza libera, senza chiave."},
+    "europeana": {"name": "Europeana", "search": True, "url_only": False,
+              "via": "API Europeana (richiede VTOOL_EUROPEANA_KEY)",
+              "note": "Attivo solo con chiave utente in env."},
     "ted": {"name": "TED", "search": False, "url_only": True,
             "via": "URL diretto (yt-dlp)",
             "note": "URL-only: nessuna API di ricerca pubblica; "
                     "incolla il link del talk."},
 }
 DEFAULT_SITES = ["youtube", "dailymotion", "peertube", "archive",
-                 "commons", "nasa", "loc", "soundcloud"]
+                 "commons", "nasa", "loc", "soundcloud", "openverse"]
 # Nomi alternativi accettati in search_all (normalizzati al canonico).
 SITE_ALIASES = {"sepia": "peertube", "sepiasearch": "peertube",
                 "library_of_congress": "loc",
@@ -384,6 +390,25 @@ def parse_loc(payload: dict) -> list[dict]:
     return out
 
 
+def parse_openverse(payload):
+    out=[]
+    for i in (payload or {}).get("results") or []:
+        url=i.get("foreign_landing_url") or i.get("url") or ""
+        if not url: continue
+        out.append(_result(id=str(i.get("id") or url),title=i.get("title") or "(senza titolo)",
+          url=url,channel=i.get("creator") or "",duration=(i.get("duration") or 0)//1000 or None,
+          platform="openverse",description=i.get("license") or ""))
+    return out
+def parse_europeana(payload):
+    out=[]
+    for i in (payload or {}).get("items") or []:
+        url=i.get("guid") or ""
+        if not url: continue
+        out.append(_result(id=str(i.get("id") or url),title=_join_text(i.get("title")),
+          url=url,channel=_join_text(i.get("dcCreator")),thumbnail=_join_text(i.get("edmPreview")),
+          platform="europeana",description=_join_text(i.get("dcDescription"))))
+    return out
+
 # ----------------------------------------------------------------------
 # Fetch HTTP (iniettabile) e costruzione URL API
 # ----------------------------------------------------------------------
@@ -422,6 +447,13 @@ def _api_url(site: str, query: str, limit: int) -> str:
     if site == "nasa":
         return ("https://images-api.nasa.gov/search?"
                 f"q={q}&media_type=video&page=1&page_size={limit}")
+    if site == "openverse":
+        return f"https://api.openverse.org/v1/audio/?q={q}&page_size={limit}"
+    if site == "europeana":
+        import os; key=os.environ.get("VTOOL_EUROPEANA_KEY","")
+        if not key: raise ValueError("Europeana: imposta VTOOL_EUROPEANA_KEY")
+        return ("https://api.europeana.eu/record/v2/search.json?wskey="+key+
+                f"&query={q}&rows={limit}&media=true&type=VIDEO")
     if site == "loc":
         # loc.gov accetta c in {25, 50, 100, 150}: prendi il primo
         # valore che copre limit (search_all tronca comunque a limit).
@@ -433,7 +465,8 @@ def _api_url(site: str, query: str, limit: int) -> str:
 
 _PARSERS = {"dailymotion": parse_dailymotion, "archive": parse_archive,
             "commons": parse_commons, "peertube": parse_peertube,
-            "nasa": parse_nasa, "loc": parse_loc}
+            "nasa": parse_nasa, "loc": parse_loc,
+            "openverse": parse_openverse, "europeana": parse_europeana}
 _YTDLP_SEARCH = {"youtube": "ytsearch", "soundcloud": "scsearch"}
 
 
