@@ -30,7 +30,7 @@ class Settings:
     beta_8k: bool = False               # funzioni 8K sperimentali
     rl_engine: str = "rl"               # rl | drl | ppo
     providers: list = field(default_factory=lambda: [
-        "youtube", "dailymotion", "archive", "commons", "soundcloud"])
+        "youtube", "dailymotion", "peertube", "archive", "commons", "nasa", "loc", "soundcloud"])
     training_intensity: float = 1.0     # clamp 0.1..5.0
     blur_faces: bool = False            # offusca volti nelle anteprime
     quality: str = "best"
