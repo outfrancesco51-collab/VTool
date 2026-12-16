@@ -9,6 +9,31 @@
 
 > **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects and face *presence* only — **never facial recognition or person identification**.
 
+## What's new in v6.5.0 — all-in-one
+
+- **All-in-one hub** (`vtool/all_in_one.py`, `python -m vtool allinone tools`):
+  game tools (asset manifest + duplicates, palette, FPS/frame-time math,
+  mod scan, save-backup plan) plus **local code generation**
+  (`python -m vtool codegen "..."`) through the Unsloth/Qwen service.
+  Generated code is never executed automatically.
+- **Hardware planner** (`vtool/hardware.py`, `python -m vtool hardware
+  --vram 6 --ram 16`): squeezes SSD/CPU/GPU/RAM — quantisation choice,
+  GPU layer offload, KV-cache sizing, MoE CPU-offload tips and honest
+  token/sec estimates for **6-8 GB VRAM**. Verified catalog includes
+  Qwen3-8B/4B and Qwen3-Coder-30B-A3B GGUF (MoE offload on small GPUs);
+  any newer/custom model id works via `VTOOL_MODEL` — nothing downloads
+  automatically.
+- **Agent loop** (`vtool/agent_loop.py`, `python -m vtool agent-loop
+  "..."`): plan -> act -> observe -> reflect with step/time/token
+  budgets and repeat detection; only allow-listed safe tools run,
+  downloads/execution are proposed for approval.
+- **Advanced search** (`vtool/advanced_search.py`, `python -m vtool
+  search-plan "..."`): intent routing (video/image/audio/code/game/
+  frame), provider fan-out weights, exact/intitle variants, negative
+  terms, reciprocal-rank fusion with canonical-URL dedup.
+- Cleanup pass: stale caches removed, version unified at 6.5.0,
+  291 offline tests.
+
 ## What's new in v0.5.0
 
 - **Smarter reinforcement learning** — ensemble RL with Thompson sampling, UCB exploration, reward shaping, meta-learning rate adaptation, calibration (Brier/ECE), regret tracking and explainable scores (`vtool/ensemble_rl.py`), plus a **hybrid agent** running tabular RL, DQN (DRL) and PPO together under a meta-controller (`vtool/hybrid_agent.py`).

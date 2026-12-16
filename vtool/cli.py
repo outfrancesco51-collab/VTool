@@ -525,6 +525,56 @@ def cmd_ml(args) -> int:
     print(_json.dumps(train_ranker(examples,args.out),ensure_ascii=False,indent=2)); return 0
 
 
+def cmd_allinone(args) -> int:
+    import json as _json
+    from .all_in_one import list_tools, asset_manifest, mod_scan, perf_math
+    if args.action == "tools":
+        out = list_tools()
+    elif args.action == "manifest":
+        out = asset_manifest(args.path)
+    elif args.action == "mod-scan":
+        out = mod_scan(args.path)
+    else:
+        out = perf_math(args.fps)
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_codegen(args) -> int:
+    import json as _json
+    from .all_in_one import codegen
+    print(_json.dumps(codegen(" ".join(args.task), args.language),
+                      ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_agent_loop(args) -> int:
+    import json as _json
+    from .agent_loop import LoopBudget, run_loop
+    print(_json.dumps(run_loop(" ".join(args.goal),
+                                LoopBudget(max_steps=args.max_steps)),
+                      ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_hardware(args) -> int:
+    import json as _json
+    from .hardware import HardwareProfile, catalog_for, plan_model
+    hw = HardwareProfile(vram_gb=args.vram, ram_gb=args.ram)
+    out = plan_model(args.params, hw, context=args.context) \
+        if args.params else {"catalog": catalog_for(hw)}
+    print(_json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_search_plan(args) -> int:
+    import json as _json
+    from .advanced_search import search_plan
+    print(_json.dumps(search_plan(" ".join(args.query)),
+                      ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -705,7 +755,31 @@ def main(argv=None) -> int:
     p = sub.add_parser("ml", help="ranker ML PyTorch .pt / fallback numpy")
     p.add_argument("action", choices=["status","train"]); p.add_argument("path", nargs="?", default="")
     p.add_argument("--out", default="~/.vtool/ranker.pt"); p.set_defaults(func=cmd_ml)
-    for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml"):
+    p = sub.add_parser("allinone", help="all-in-one: tool gioco e hub")
+    p.add_argument("action", choices=["tools", "manifest", "mod-scan", "perf"])
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--fps", type=float, default=60.0)
+    p.set_defaults(func=cmd_allinone)
+    p = sub.add_parser("codegen", help="genera codice con modello locale Unsloth/Qwen")
+    p.add_argument("task", nargs="+")
+    p.add_argument("--language", default="python")
+    p.set_defaults(func=cmd_codegen)
+    p = sub.add_parser("agent-loop", help="agent loop plan/act/observe/reflect")
+    p.add_argument("goal", nargs="+")
+    p.add_argument("--max-steps", type=int, default=8)
+    p.set_defaults(func=cmd_agent_loop)
+    p = sub.add_parser("hardware", help="piano SSD/CPU/GPU/RAM per modelli locali")
+    p.add_argument("--vram", type=float, default=6.0)
+    p.add_argument("--ram", type=float, default=16.0)
+    p.add_argument("--params", type=float, default=0.0)
+    p.add_argument("--context", type=int, default=8192)
+    p.set_defaults(func=cmd_hardware)
+    p = sub.add_parser("search-plan", help="piano ricerca avanzata federata")
+    p.add_argument("query", nargs="+")
+    p.set_defaults(func=cmd_search_plan)
+    for _name in ("llm", "qwen", "lens", "frame", "vision-model", "ml",
+                  "allinone", "codegen", "agent-loop", "hardware",
+                  "search-plan"):
         sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)
