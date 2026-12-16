@@ -46,6 +46,8 @@ jobs:
           python -m vtool anim apps
           python -m vtool anim color blu desaturato
           python -m vtool allinone tools
+          python -m vtool tts plan "Prova voce navigatore"
+          python -m vtool qa --quick
 
   build-exe:
     name: PyInstaller (${{ matrix.os }})
