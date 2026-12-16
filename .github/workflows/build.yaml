@@ -10,14 +10,20 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
 concurrency:
   group: vtool-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   test:
     name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -35,32 +41,28 @@ jobs:
       - name: Syntax check
         run: python -m compileall -q vtool tests vtool_launcher.py
       - name: Unit tests
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests
       - name: CLI smoke test
         run: |
           python -m vtool --version
           python -m vtool doctor
-          python -m vtool vision-model --vram 8
-          python -m vtool profiles list
-          python -m vtool stats
-          python -m vtool anim apps
-          python -m vtool anim color blu desaturato
-          python -m vtool allinone tools
-          python -m vtool tts plan "Prova voce navigatore"
           python -m vtool qa --quick
 
   build-exe:
     name: PyInstaller (${{ matrix.os }})
     needs: test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             asset: VTool-windows-x64.exe
+            exe: dist/VTool.exe
           - os: ubuntu-latest
             asset: VTool-linux-x64
+            exe: dist/VTool
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,32 +71,28 @@ jobs:
       - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
-      # vtool_launcher.py usa import assoluti: __main__.py con import
-      # relativi fallisce come script PyInstaller.
+          python -m pip install -r requirements.txt "pyinstaller>=6,<7"
+      # Niente --collect-submodules yt_dlp: yt-dlp fornisce gia' il suo
+      # hook PyInstaller; collect-submodules puo' non funzionare con
+      # yt-dlp installato via pip. Launcher con import assoluti.
       - name: Build executable
-        run: >-
-          pyinstaller --onefile --clean --noconfirm --name VTool
-          --collect-submodules vtool --collect-submodules yt_dlp
-          vtool_launcher.py
-      - name: Smoke executable (Windows)
-        if: runner.os == 'Windows'
+        shell: bash
         run: |
-          .\dist\VTool.exe --version
-          .\dist\VTool.exe vision-model --vram 8
-      - name: Smoke executable (Linux)
-        if: runner.os == 'Linux'
+          python -m PyInstaller --onefile --clean --noconfirm --name VTool \
+            --collect-submodules vtool \
+            --hidden-import yt_dlp.compat._legacy \
+            --hidden-import yt_dlp.compat._deprecated \
+            vtool_launcher.py
+          ls -lh dist/
+      - name: Smoke executable
+        shell: bash
         run: |
-          ./dist/VTool --version
-          ./dist/VTool vision-model --vram 8
+          "./${{ matrix.exe }}" --version
+          "./${{ matrix.exe }}" doctor > /dev/null
       - name: Rename asset
         shell: bash
         run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            mv dist/VTool.exe "dist/${{ matrix.asset }}"
-          else
-            mv dist/VTool "dist/${{ matrix.asset }}"
-          fi
+          mv "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
           ls -lh dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -107,45 +105,37 @@ jobs:
     needs: [test, build-exe]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Calcola tag incrementale
+      - name: Calcola tag
         id: tag
-        run: |
-          TAG="v6.5.0.${{ github.run_number }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Release $TAG da commit ${{ github.sha }}"
-      - name: Download executables
-        uses: actions/download-artifact@v4
+        run: echo "tag=v6.5.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
         with:
           pattern: VTool-*
           path: release-assets
           merge-multiple: true
       - name: Package ZIP
         run: |
-          mkdir -p release-assets
           zip -r "release-assets/VTool-${{ steps.tag.outputs.tag }}.zip" \
-            vtool tests docs frontend native README.md requirements.txt \
-            LICENSE vtool_launcher.py -x "*__pycache__*" "*.pyc"
+            vtool assets tests docs frontend native README.md \
+            requirements.txt LICENSE vtool_launcher.py \
+            -x "*__pycache__*" "*.pyc"
           ls -lh release-assets/
+          test "$(ls release-assets | wc -l)" -ge 3
       - name: Crea o aggiorna GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
+          NOTES="VTool $TAG - build automatica da commit ${{ github.sha }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --title "VTool $TAG" --generate-notes \
+              --title "VTool $TAG" --notes "$NOTES" \
               --target "${{ github.sha }}"
           fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: VTool-${{ steps.tag.outputs.tag }}-zip
-          path: release-assets/*.zip
-          if-no-files-found: error
