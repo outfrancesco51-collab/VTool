@@ -1,12 +1,18 @@
 """Provider di ricerca video: API pubbliche + yt-dlp, con errori isolati.
 
-- Dailymotion, Internet Archive e Wikimedia Commons: API HTTP pubbliche
-  senza chiave, parsate da funzioni pure (``parse_*``) testabili con
-  fixture, senza rete.
+- Dailymotion, Internet Archive, Wikimedia Commons, PeerTube (indice
+  federato Sepia Search, sepiasearch.org), NASA Image and Video
+  Library (images-api.nasa.gov) e Library of Congress (loc.gov,
+  formato film-and-videos): API HTTP pubbliche senza chiave, parsate
+  da funzioni pure (``parse_*``) testabili con fixture, senza rete.
 - YouTube e SoundCloud: ricerca testuale via yt-dlp (``ytsearch`` /
   ``scsearch``), import guardato.
-- Vimeo, Twitch, TikTok: nessuna ricerca testuale pubblica affidabile;
-  raggiungibili solo incollando un URL diretto (yt-dlp lo risolve).
+- Vimeo, Twitch, TikTok, TED: nessuna ricerca testuale pubblica
+  affidabile (TED non offre un'API di ricerca pubblica); raggiungibili
+  solo incollando un URL diretto (yt-dlp lo risolve).
+- Esclusi di proposito: Openverse (API pubblica ma solo immagini e
+  audio, nessun endpoint video) ed Europeana (richiede una chiave
+  ``wskey``): niente provider finti che fallirebbero a runtime.
 
 Ogni risultato e' un dict con le stesse chiavi di
 ``core.VideoResult`` (id, title, url, channel, ...), quindi
@@ -37,6 +43,20 @@ PROVIDER_INFO = {
     "commons": {"name": "Wikimedia Commons", "search": True, "url_only": False,
                 "via": "API MediaWiki generator=search filetype:video",
                 "note": "Video con licenza libera."},
+    "peertube": {"name": "PeerTube (Sepia Search)", "search": True,
+                 "url_only": False,
+                 "via": "API pubblica sepiasearch.org/api/v1/search/videos",
+                 "note": "Indice federato PeerTube, senza chiave; "
+                         "nsfw=false e risultati NSFW scartati."},
+    "nasa": {"name": "NASA Image and Video Library", "search": True,
+             "url_only": False,
+             "via": "API pubblica images-api.nasa.gov/search",
+             "note": "Solo media_type=video, senza chiave; "
+                     "contenuti NASA generalmente di pubblico dominio."},
+    "loc": {"name": "Library of Congress", "search": True, "url_only": False,
+            "via": "API pubblica loc.gov/film-and-videos/?fo=json",
+            "note": "Film e video digitalizzati, senza chiave "
+                    "(rate limit stretto: ~20 req/min)."},
     "soundcloud": {"name": "SoundCloud", "search": True, "url_only": False,
                    "via": "yt-dlp scsearch",
                    "note": "Audio, non video; ricerca via yt-dlp."},
@@ -49,8 +69,20 @@ PROVIDER_INFO = {
     "tiktok": {"name": "TikTok", "search": False, "url_only": True,
                "via": "URL diretto (yt-dlp)",
                "note": "URL-only: incolla il link del video."},
+    "ted": {"name": "TED", "search": False, "url_only": True,
+            "via": "URL diretto (yt-dlp)",
+            "note": "URL-only: nessuna API di ricerca pubblica; "
+                    "incolla il link del talk."},
 }
-DEFAULT_SITES = ["youtube", "dailymotion", "archive", "commons", "soundcloud"]
+DEFAULT_SITES = ["youtube", "dailymotion", "peertube", "archive",
+                 "commons", "nasa", "loc", "soundcloud"]
+# Nomi alternativi accettati in search_all (normalizzati al canonico).
+SITE_ALIASES = {"sepia": "peertube", "sepiasearch": "peertube",
+                "library_of_congress": "loc",
+                "library-of-congress": "loc",
+                "libraryofcongress": "loc",
+                "wikimedia": "commons", "archive_org": "archive",
+                "internet_archive": "archive"}
 
 
 def _result(**kw) -> dict:
@@ -81,6 +113,49 @@ def _result(**kw) -> dict:
 
 def _strip_html(text) -> str:
     return re.sub(r"<[^>]+>", "", str(text or "")).strip()
+
+
+def _join_text(value) -> str:
+    """Str/list/dict di metadati eterogenei -> testo piatto pulito."""
+    if isinstance(value, (list, tuple)):
+        return " ".join(p for p in (_join_text(v) for v in value) if p)
+    if isinstance(value, dict):
+        value = value.get("name") or value.get("title") or ""
+    return _strip_html(value)
+
+
+def _iso_date(value) -> str:
+    """'2024-03-05T..' / '2024-03-05' / '2024-03' / '1942' -> 'YYYYMMDD'.
+
+    Le date parziali sono normalizzate al primo giorno del periodo
+    (serve solo per ordinamento/recency); valori non validi -> ''.
+    """
+    text = str(value or "").strip()
+    match = re.match(r"(\d{4})(?:[-/](\d{1,2}))?(?:[-/](\d{1,2}))?", text)
+    if not match:
+        return ""
+    year = int(match.group(1))
+    month = int(match.group(2) or 1)
+    day = int(match.group(3) or 1)
+    try:
+        return datetime(year, month, day).strftime("%Y%m%d")
+    except ValueError:
+        return ""
+
+
+def _abs_url(base: str, value) -> str:
+    """URL assoluto da valore assoluto, protocol-relative o path relativo
+    (risolto sull'host di ``base``, es. l'istanza PeerTube d'origine)."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if text.startswith("//"):
+        return "https:" + text
+    if text.startswith(("http://", "https://")):
+        return text
+    if base.startswith(("http://", "https://")):
+        return urllib.parse.urljoin(base, text)
+    return ""
 
 
 # ----------------------------------------------------------------------
@@ -173,6 +248,142 @@ def parse_commons(payload: dict) -> list[dict]:
     return out
 
 
+def parse_peertube(payload: dict) -> list[dict]:
+    """Parsa Sepia Search / PeerTube (``data[]`` di /search/videos).
+
+    Sepia restituisce ``thumbnailUrl``/``embedUrl`` assoluti; le singole
+    istanze PeerTube usano ``thumbnailPath``/``embedPath`` relativi
+    all'istanza che ospita il video (host di ``url``): gestiti entrambi.
+    I video marcati ``nsfw`` vengono scartati (la query chiede gia'
+    ``nsfw=false``, questo e' il secondo filtro).
+    """
+    out = []
+    for item in (payload or {}).get("data") or []:
+        if not isinstance(item, dict) or item.get("nsfw"):
+            continue
+        url = _abs_url("", item.get("url"))
+        if not url:
+            continue
+        channel = item.get("channel") or {}
+        account = item.get("account") or {}
+        if not isinstance(channel, dict):
+            channel = {}
+        if not isinstance(account, dict):
+            account = {}
+        out.append(_result(
+            id=str(item.get("uuid") or item.get("shortUUID")
+                   or item.get("id") or ""),
+            title=item.get("name") or item.get("title") or "(senza titolo)",
+            url=url,
+            channel=(channel.get("displayName") or channel.get("name")
+                     or account.get("displayName")
+                     or account.get("name") or ""),
+            channel_url=_abs_url(url, channel.get("url")
+                                 or account.get("url")),
+            duration=item.get("duration"), views=item.get("views"),
+            thumbnail=_abs_url(url, item.get("thumbnailUrl")
+                               or item.get("thumbnailPath")
+                               or item.get("previewPath")),
+            platform="peertube",
+            upload_date=_iso_date(item.get("publishedAt")
+                                  or item.get("originallyPublishedAt")
+                                  or item.get("createdAt")),
+            description=_strip_html(item.get("description")),
+            embed_url=_abs_url(url, item.get("embedUrl")
+                               or item.get("embedPath"))))
+    return out
+
+
+def parse_nasa(payload: dict) -> list[dict]:
+    """Parsa images-api.nasa.gov/search (Collection+JSON).
+
+    ``collection.items[].data[0]`` porta i metadati, ``links[]`` le
+    anteprime; l'``href`` dell'item e' un collection.json (manifest dei
+    file), non un video riproducibile, quindi non va in preview_url.
+    La pagina pubblica dell'asset e' images.nasa.gov/details/<nasa_id>.
+    """
+    items = ((payload or {}).get("collection") or {}).get("items") or []
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        data = item.get("data") or []
+        meta = data[0] if data and isinstance(data[0], dict) else {}
+        if meta.get("media_type") not in (None, "video"):
+            continue
+        nasa_id = str(meta.get("nasa_id") or "").strip()
+        if not nasa_id:
+            continue
+        thumbnail = ""
+        for link in item.get("links") or []:
+            if not isinstance(link, dict):
+                continue
+            href = _abs_url("", link.get("href"))
+            if href and (link.get("rel") == "preview"
+                         or link.get("render") == "image"
+                         or href.lower().split("?")[0].endswith(
+                             (".jpg", ".jpeg", ".png"))):
+                thumbnail = href
+                break
+        out.append(_result(
+            id=nasa_id, title=meta.get("title") or nasa_id,
+            url="https://images.nasa.gov/details/"
+                + urllib.parse.quote(nasa_id, safe=""),
+            channel=meta.get("center") or "NASA",
+            thumbnail=thumbnail, platform="nasa",
+            upload_date=_iso_date(meta.get("date_created")),
+            description=_strip_html(meta.get("description")
+                                    or meta.get("description_508"))))
+    return out
+
+
+def parse_loc(payload: dict) -> list[dict]:
+    """Parsa loc.gov/film-and-videos/?fo=json (``results[]``).
+
+    L'URL canonico sta in ``url`` o, nelle risposte piu' vecchie, in
+    ``id``; descrizione e contributor possono essere str o list;
+    ``image_url`` puo' essere protocol-relative. Un eventuale file
+    .mp4 diretto in ``resources`` diventa preview_url.
+    """
+    out = []
+    for item in (payload or {}).get("results") or []:
+        if not isinstance(item, dict):
+            continue
+        url = _abs_url("https://www.loc.gov/",
+                       item.get("url") or item.get("id"))
+        if not url:
+            continue
+        inner = item.get("item") if isinstance(item.get("item"), dict) else {}
+        preview = ""
+        for res in item.get("resources") or []:
+            candidates = [res] if isinstance(res, dict) else []
+            if isinstance(res, dict):
+                candidates += [f for f in res.get("files") or []
+                               if isinstance(f, dict)]
+            for cand in candidates:
+                href = _abs_url(url, cand.get("url"))
+                if href.lower().split("?")[0].endswith(".mp4"):
+                    preview = href
+                    break
+            if preview:
+                break
+        out.append(_result(
+            id=str(item.get("id") or url),
+            title=_join_text(item.get("title")) or "(senza titolo)",
+            url=url,
+            channel=_join_text(item.get("contributor")
+                               or inner.get("contributor")
+                               or item.get("creator")
+                               or inner.get("creator")),
+            thumbnail=_abs_url(url, item.get("image_url")),
+            platform="loc",
+            upload_date=_iso_date(item.get("date") or inner.get("date")),
+            description=_join_text(item.get("description")
+                                   or inner.get("summary")),
+            preview_url=preview))
+    return out
+
+
 # ----------------------------------------------------------------------
 # Fetch HTTP (iniettabile) e costruzione URL API
 # ----------------------------------------------------------------------
@@ -204,11 +415,25 @@ def _api_url(site: str, query: str, limit: int) -> str:
                 f"&gsrnamespace=6&gsrlimit={limit}&prop=imageinfo"
                 "&iiprop=url|size|extmetadata|mediatype"
                 "&iiurlwidth=360")
+    if site == "peertube":
+        return ("https://sepiasearch.org/api/v1/search/videos?"
+                f"search={q}&count={limit}&start=0&sort=-match"
+                "&nsfw=false")
+    if site == "nasa":
+        return ("https://images-api.nasa.gov/search?"
+                f"q={q}&media_type=video&page=1&page_size={limit}")
+    if site == "loc":
+        # loc.gov accetta c in {25, 50, 100, 150}: prendi il primo
+        # valore che copre limit (search_all tronca comunque a limit).
+        count = next(c for c in (25, 50, 100, 150) if c >= limit)
+        return ("https://www.loc.gov/film-and-videos/?"
+                f"q={q}&fo=json&at=results&c={count}")
     raise ValueError(f"provider senza API HTTP: {site}")
 
 
 _PARSERS = {"dailymotion": parse_dailymotion, "archive": parse_archive,
-            "commons": parse_commons}
+            "commons": parse_commons, "peertube": parse_peertube,
+            "nasa": parse_nasa, "loc": parse_loc}
 _YTDLP_SEARCH = {"youtube": "ytsearch", "soundcloud": "scsearch"}
 
 
@@ -257,7 +482,13 @@ def search_all(query: str, sites=None, limit: int = 20,
     """
     query = (query or "").strip()
     limit = max(1, min(50, int(limit or 20)))
-    sites = [str(s).strip().lower() for s in (sites or DEFAULT_SITES)]
+    requested = sites or DEFAULT_SITES
+    sites = []
+    for raw in requested:
+        site = str(raw).strip().lower()
+        site = SITE_ALIASES.get(site, site)
+        if site and site not in sites:  # alias/duplicati: una sola ricerca
+            sites.append(site)
     fetch = fetcher or _default_fetcher
     results, errors, seen = [], {}, set()
     if not query:

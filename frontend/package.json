@@ -1,0 +1,34 @@
+{
+  "description": "Client TypeScript tipizzato per l'API HTTP di VTool (search, images, lens, chat, settings). Zero dipendenze runtime.",
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": {
+      "default": "./dist/api-client.js",
+      "types": "./dist/api-client.d.ts"
+    },
+    "./types": {
+      "default": "./dist/types.js",
+      "types": "./dist/types.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "main": "./dist/api-client.js",
+  "name": "vtool-frontend",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./dist/api-client.d.ts",
+  "version": "0.1.0"
+}

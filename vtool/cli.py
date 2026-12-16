@@ -457,6 +457,58 @@ def cmd_settings(args) -> int:
     return 0
 
 
+def cmd_llm(args) -> int:
+    import json as _json
+    from .settings import load_settings
+    from .unsloth_module_service import (QwenServiceConfig,
+                                         UnslothQwenService)
+    cfg = QwenServiceConfig.from_settings(load_settings().to_dict())
+    svc = UnslothQwenService(cfg)
+    if args.action == "plan":
+        print(_json.dumps(svc.plan().to_dict(), ensure_ascii=False, indent=2))
+    elif args.action == "status":
+        print(_json.dumps(svc.status(), ensure_ascii=False, indent=2))
+    else:
+        result = svc.generate(" ".join(args.prompt))
+        print(result["text"] if isinstance(result, dict) else result)
+    return 0
+
+
+def cmd_qwen(args) -> int:
+    import json as _json
+    from .qwen_multimodal import QwenMultimodalService, catalog
+    if args.action == "catalog":
+        print(_json.dumps(catalog(), ensure_ascii=False, indent=2))
+        return 0
+    svc = QwenMultimodalService()
+    if args.action == "status":
+        print(_json.dumps(svc.status(), ensure_ascii=False, indent=2))
+    else:
+        print(_json.dumps(svc.plan(args.kind).to_dict(),
+                          ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_lens(args) -> int:
+    import json as _json
+    from .lens import analyze_image, search_by_image
+    if args.action == "search":
+        print(_json.dumps(search_by_image(args.path), ensure_ascii=False,
+                          indent=2, default=str))
+    else:
+        print(_json.dumps(analyze_image(args.path, ocr=True),
+                          ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_frame(args) -> int:
+    import json as _json
+    from .frame_search import search_from_frame
+    print(_json.dumps(search_from_frame(args.path), ensure_ascii=False,
+                      indent=2, default=str))
+    return 0
+
+
 def main(argv=None) -> int:
     # Console Windows (cp1252) non gestisce emoji/simboli: forza UTF-8.
     for stream in (sys.stdout, sys.stderr):
@@ -495,7 +547,7 @@ def main(argv=None) -> int:
                         "dailymotion,archive,commons,soundcloud")
     p.add_argument("--scoring", default=None, choices=["stable", "beta"],
                    help="motore di scoring (beta = BM25+embedding)")
-    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo"],
+    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo", "ensemble", "hybrid"],
                    help="motore di apprendimento")
     p.add_argument("--deep", action=argparse.BooleanOptionalAction,
                    default=None,
@@ -594,7 +646,7 @@ def main(argv=None) -> int:
                    help="commons,openverse separati da virgola")
     p.add_argument("--pick", action="store_true")
     p.add_argument("--out", default="downloads/images")
-    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo"])
+    p.add_argument("--engine", default=None, choices=["rl", "drl", "ppo", "ensemble", "hybrid"])
     p.set_defaults(func=cmd_images)
 
     p = sub.add_parser("settings", help="mostra/modifica impostazioni")
@@ -610,11 +662,29 @@ def main(argv=None) -> int:
                                        help="profilo RL da usare")
     for name in ("train", "stats", "doctor"):
         sub.choices[name].add_argument("--engine", default=None,
-                                       choices=["rl", "drl", "ppo"],
+                                       choices=["rl", "drl", "ppo", "ensemble", "hybrid"],
                                        help="motore di apprendimento")
     sub.choices["train"].add_argument("--sites", default=None)
     sub.choices["train"].add_argument("--scoring", default=None,
                                       choices=["stable", "beta"])
+
+    p = sub.add_parser("llm", help="Qwen locale via Unsloth (opzionale)")
+    p.add_argument("action", choices=["plan", "status", "ask"])
+    p.add_argument("prompt", nargs="*")
+    p.set_defaults(func=cmd_llm)
+    p = sub.add_parser("qwen", help="Qwen Image/Audio: catalogo e piani")
+    p.add_argument("action", choices=["catalog", "status", "plan"])
+    p.add_argument("--kind", default="image", choices=["image", "audio"])
+    p.set_defaults(func=cmd_qwen)
+    p = sub.add_parser("lens", help="analisi immagine stile Lens")
+    p.add_argument("action", choices=["analyze", "search"])
+    p.add_argument("path")
+    p.set_defaults(func=cmd_lens)
+    p = sub.add_parser("frame", help="cerca il video da un frame")
+    p.add_argument("path")
+    p.set_defaults(func=cmd_frame)
+    for _name in ("llm", "qwen", "lens", "frame"):
+        sub.choices[_name].add_argument("--profile", default=None)
 
     args = parser.parse_args(argv)
     try:

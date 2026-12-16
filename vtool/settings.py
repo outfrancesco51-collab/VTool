@@ -13,9 +13,10 @@ from pathlib import Path
 
 DEFAULT_PATH = Path.home() / ".vtool" / "settings.json"
 KNOWN_PROVIDERS = ("youtube", "dailymotion", "archive", "commons",
-                   "soundcloud", "vimeo", "twitch", "tiktok")
+                   "soundcloud", "vimeo", "twitch", "tiktok",
+                   "peertube", "loc", "nasa")
 SCORING_ENGINES = ("stable", "beta")
-RL_ENGINES = ("rl", "drl", "ppo")
+RL_ENGINES = ("rl", "drl", "ppo", "ensemble", "hybrid")
 QUALITIES = ("best", "4320", "2160", "1440", "1080", "720", "480",
              "360", "audio")
 
@@ -36,7 +37,13 @@ class Settings:
     profile: str = "default"
     vision: bool = False                # analisi OpenCV/YOLOv5 opzionale
     deep_search: bool = True            # ricerca approfondita multi-pass
-    max_variants: int = 8               # varianti query max (clamp 1..16)
+    max_variants: int = 16              # varianti query max (clamp 1..32)
+    llm_model: str = "Qwen/Qwen3-8B"    # modello Unsloth configurabile
+    llm_enabled: bool = False           # mai download automatici
+    vram_gb: float = 8.0                # budget GPU (clamp 2..80)
+    quantization: str = "4bit"          # 4bit | 8bit | none
+    cache_dir: str = ""                 # cache SSD (vuoto = ~/.vtool/cache)
+    cache_max_mb: int = 2048            # clamp 64..65536
 
     def to_dict(self) -> dict:
         """Serializza in dict JSON-compatibile."""
@@ -67,7 +74,7 @@ def _as_bool(value, current: bool) -> bool:
 def _apply(s: Settings, patch: dict) -> None:
     """Applica ``patch`` a ``s`` in-place, ignorando chiavi/valori invalidi."""
     for name in ("inline_preview", "beta_8k", "blur_faces", "vision",
-                 "deep_search"):
+                 "deep_search", "llm_enabled"):
         if name in patch:
             setattr(s, name, _as_bool(patch[name], getattr(s, name)))
     if patch.get("scoring_engine") in SCORING_ENGINES:
@@ -87,13 +94,26 @@ def _apply(s: Settings, patch: dict) -> None:
             s.providers = providers
     try:
         if "max_variants" in patch:
-            s.max_variants = max(1, min(16, int(patch["max_variants"])))
+            s.max_variants = max(1, min(32, int(patch["max_variants"])))
     except (TypeError, ValueError):
         pass
     try:
         if "training_intensity" in patch:
             s.training_intensity = max(
                 0.1, min(5.0, float(patch["training_intensity"])))
+    except (TypeError, ValueError):
+        pass
+    if isinstance(patch.get("llm_model"), str) and patch["llm_model"].strip():
+        s.llm_model = patch["llm_model"].strip()[:200]
+    if patch.get("quantization") in ("4bit", "8bit", "none"):
+        s.quantization = patch["quantization"]
+    if isinstance(patch.get("cache_dir"), str):
+        s.cache_dir = patch["cache_dir"].strip()[:500]
+    try:
+        if "vram_gb" in patch:
+            s.vram_gb = max(2.0, min(80.0, float(patch["vram_gb"])))
+        if "cache_max_mb" in patch:
+            s.cache_max_mb = max(64, min(65536, int(patch["cache_max_mb"])))
     except (TypeError, ValueError):
         pass
     if isinstance(patch.get("profile"), str):

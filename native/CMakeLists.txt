@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.16)
+project(vtool_native CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(vtool_native_core INTERFACE)
+target_include_directories(vtool_native_core INTERFACE include)
+
+add_executable(vtool_native src/main.cpp)
+target_link_libraries(vtool_native PRIVATE vtool_native_core)
+if(MSVC)
+  target_compile_options(vtool_native PRIVATE /W4)
+else()
+  target_compile_options(vtool_native PRIVATE -Wall -Wextra -O2)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(vtool_native_tests tests/test_native.cpp)
+  target_link_libraries(vtool_native_tests PRIVATE vtool_native_core)
+  add_test(NAME vtool_native_tests COMMAND vtool_native_tests)
+endif()

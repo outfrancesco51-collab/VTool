@@ -1,6 +1,6 @@
 """Interfaccia web locale di VTool (solo stdlib, zero dipendenze).
 
-UI moderna dark glassmorphism: hero con gradienti animati, ricerca
+UI moderna bianco e nero editoriale: griglia monocromatica, ricerca
 con suggerimenti e cronologia, filtri piattaforma/durata, ordinamento,
 card con thumbnail, badge AI score / bonus RL / detection YOLOv5,
 download e feedback che alimentano l'agente RL, pannello statistiche
@@ -23,26 +23,23 @@ PAGE = r"""<!DOCTYPE html>
 <title>VTool — ricerca video intelligente</title>
 <style>
 :root{
- --bg:#07070c;--fg:#f4f4f8;--mut:#a2a2b8;--line:rgba(255,255,255,.12);
- --glass:rgba(255,255,255,.06);--glass2:rgba(255,255,255,.10);
- --acc1:#7c5cff;--acc2:#00d4ff;--acc3:#ff5c8a;--ok:#2ee6a8;--bad:#ff6b6b;
- --radius:18px;--shadow:0 18px 50px rgba(0,0,0,.55)}
+ --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:rgba(255,255,255,.16);
+ --glass:rgba(255,255,255,.045);--glass2:rgba(255,255,255,.09);
+ --acc1:#fafafa;--acc2:#d4d4d4;--acc3:#737373;--ok:#fafafa;--bad:#a3a3a3;
+ --radius:16px;--shadow:0 18px 50px rgba(0,0,0,.65)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);min-height:100vh;
  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
  overflow-x:hidden}
-.aurora{position:fixed;inset:-30%;z-index:-1;filter:blur(90px);opacity:.55;
- background:
-  radial-gradient(38% 38% at 22% 28%,var(--acc1),transparent 70%),
-  radial-gradient(34% 34% at 78% 20%,var(--acc2),transparent 70%),
-  radial-gradient(36% 36% at 55% 85%,var(--acc3),transparent 70%);
- animation:drift 22s ease-in-out infinite alternate}
+.aurora{position:fixed;inset:0;z-index:-1;opacity:.5;
+ background:radial-gradient(60% 45% at 50% 0%,rgba(255,255,255,.14),transparent 70%),
+ repeating-linear-gradient(0deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px),
+ repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px)}
 @keyframes drift{from{transform:translate(-2%,-1%) rotate(0deg)}
  to{transform:translate(2%,2%) rotate(6deg)}}
 header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .logo{font-size:clamp(2.6rem,7vw,4.2rem);font-weight:900;letter-spacing:.02em;
- margin:0;background:linear-gradient(92deg,#fff,var(--acc2),var(--acc1),var(--acc3));
- -webkit-background-clip:text;background-clip:text;color:transparent}
+ margin:0;color:#fff;letter-spacing:-.04em}
 .sub{color:var(--mut);max-width:680px;margin:.7rem auto 0;line-height:1.55}
 .pills{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
 .pill{font-size:.78rem;color:var(--mut);border:1px solid var(--line);
@@ -53,7 +50,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
  border-radius:999px;padding:.45rem;backdrop-filter:blur(18px);
  box-shadow:var(--shadow);transition:border-color .2s,box-shadow .2s}
 .bar:focus-within{border-color:var(--acc2);
- box-shadow:0 0 0 3px rgba(0,212,255,.18),var(--shadow)}
+ box-shadow:0 0 0 3px rgba(255,255,255,.25),var(--shadow)}
 .bar input{flex:1;background:transparent;border:0;outline:none;color:var(--fg);
  font-size:1.08rem;padding:.6rem 1rem;min-width:0}
 .bar input::placeholder{color:var(--mut)}
@@ -75,7 +72,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .controls label{color:var(--mut);font-size:.85rem}
 select{background:var(--glass);color:var(--fg);border:1px solid var(--line);
  border-radius:999px;padding:.5rem .9rem;backdrop-filter:blur(12px);outline:none}
-select option{background:#14141f}
+select option{background:#171717}
 main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
 #status{color:var(--mut);text-align:center;min-height:1.5em;margin:1.2rem 0 0}
 .spinner{width:44px;height:44px;margin:2.2rem auto;border-radius:50%;
@@ -96,7 +93,7 @@ main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
  padding:.12rem .5rem;border-radius:.45rem;font-size:.78rem;font-weight:700}
 .rank{position:absolute;left:.55rem;top:.55rem;width:2rem;height:2rem;
  display:grid;place-items:center;border-radius:50%;font-weight:900;
- background:linear-gradient(135deg,var(--acc1),var(--acc2));color:#fff}
+ background:#fafafa;color:#000}
 .body{padding:1rem}
 .title{font-weight:700;line-height:1.38;min-height:2.75em;
  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
@@ -106,17 +103,16 @@ main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
 .badges{display:flex;gap:.4rem;flex-wrap:wrap}
 .badge{font-size:.74rem;font-weight:700;border-radius:999px;
  padding:.22rem .6rem;border:1px solid var(--line);color:var(--mut)}
-.badge.ai{color:#fff;border:0;background:linear-gradient(92deg,var(--acc1),var(--acc3))}
-.badge.rl{color:var(--ok);border-color:rgba(46,230,168,.4)}
-.badge.rl.neg{color:var(--bad);border-color:rgba(255,107,107,.4)}
-.badge.yolo{color:var(--acc2);border-color:rgba(0,212,255,.4)}
+.badge.ai{color:#000;border:0;background:#fafafa}
+.badge.rl{color:var(--ok);border-color:rgba(255,255,255,.35)}
+.badge.rl.neg{color:var(--bad);border-color:rgba(255,255,255,.35)}
+.badge.yolo{color:var(--acc2);border-color:rgba(255,255,255,.25)}
 .row{display:flex;gap:.5rem;margin-top:.9rem}
 .ghost{flex:1;cursor:pointer;background:var(--glass2);color:var(--fg);
  border:1px solid var(--line);border-radius:999px;padding:.6rem .5rem;
  font-weight:700;transition:background .15s,transform .15s}
 .ghost:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
-.ghost.dl{background:linear-gradient(92deg,var(--acc1),var(--acc2));
- border:0;color:#fff}
+.ghost.dl{background:#fafafa;border:0;color:#000}
 .ghost.small{flex:0 0 auto;padding:.6rem .85rem}
 .panel{max-width:820px;margin:2.4rem auto 0;padding:1.2rem 1.4rem;
  background:var(--glass);border:1px solid var(--line);
@@ -145,7 +141,7 @@ details.break summary{cursor:pointer;color:var(--acc2)}
 .modal{position:fixed;inset:0;z-index:50;display:none;place-items:center;
  background:rgba(0,0,0,.82);backdrop-filter:blur(10px);padding:1rem}
 .modal.on{display:grid}
-.modal .box{width:min(920px,96vw);background:#101018;border:1px solid var(--line);
+.modal .box{width:min(920px,96vw);background:#111;border:1px solid var(--line);
  border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
 .modal .head{display:flex;justify-content:space-between;align-items:center;
  padding:.9rem 1.1rem;gap:1rem}
@@ -160,7 +156,7 @@ input[type=range]{accent-color:var(--acc2)}
 .tabs{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:1.2rem auto 0}
 .tab{cursor:pointer;background:var(--glass);border:1px solid var(--line);color:var(--fg);
  border-radius:999px;padding:.55rem 1.2rem;font-weight:800}
-.tab.on{background:linear-gradient(92deg,var(--acc1),var(--acc2));border:0;color:#fff}
+.tab.on{background:#fafafa;border:0;color:#000}
 .view{display:none}.view.on{display:block}
 .settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;text-align:left}
 .set{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:14px;padding:1rem}
@@ -170,29 +166,38 @@ input[type=range]{accent-color:var(--acc2)}
 .switch input{opacity:0;width:0;height:0}
 .slider{position:absolute;inset:0;border-radius:999px;background:rgba(255,255,255,.16);transition:.2s;cursor:pointer}
 .slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;transition:.2s}
-.switch input:checked + .slider{background:linear-gradient(92deg,var(--acc1),var(--acc2))}
-.switch input:checked + .slider:before{transform:translateX(24px)}
-.beta{font-size:.68rem;color:#0b0b12;background:linear-gradient(92deg,#ffd166,var(--acc3));
+.switch input:checked + .slider{background:#fafafa}
+.switch input:checked + .slider:before{transform:translateX(24px);background:#000}
+.beta{font-size:.68rem;color:#000;background:#fafafa;
  border-radius:999px;padding:.12rem .5rem;font-weight:900}
 .bars{display:grid;gap:.45rem;margin-top:.8rem;text-align:left}
 .bar-row{display:grid;grid-template-columns:110px 1fr 52px;gap:.6rem;align-items:center;font-size:.8rem;color:var(--mut)}
 .bar-track{height:10px;background:rgba(255,255,255,.1);border-radius:999px;overflow:hidden}
-.bar-fill{height:100%;background:linear-gradient(92deg,var(--acc1),var(--acc2));border-radius:999px}
+.bar-fill{height:100%;background:#fafafa;border-radius:999px}
 .kwchips{display:flex;gap:.45rem;flex-wrap:wrap;justify-content:center;
  margin-top:1rem}
 .kwchip{font-size:.8rem;font-weight:700;border-radius:999px;
- padding:.3rem .75rem;border:1px solid rgba(0,212,255,.45);color:var(--acc2);
- background:rgba(0,212,255,.08)}
-.kwchip.ent{border-color:rgba(255,92,138,.5);color:var(--acc3);
- background:rgba(255,92,138,.08)}
+ padding:.3rem .75rem;border:1px solid rgba(255,255,255,.25);color:var(--acc2);
+ background:rgba(255,255,255,.25)}
+.kwchip.ent{border-color:rgba(255,255,255,.35);color:var(--acc3);
+ background:rgba(255,255,255,.35)}
 .kwchip.var{border-color:var(--line);color:var(--mut);background:var(--glass);
  font-weight:600}
 .deepbar{display:flex;gap:.6rem;justify-content:center;align-items:center;
  margin-top:.9rem;color:var(--mut);font-size:.9rem;flex-wrap:wrap}
 .queue{text-align:left;color:var(--mut);font-size:.88rem}
 .queue li{margin:.35rem 0}
-@media(max-width:560px){.bar{flex-direction:column;border-radius:24px}
- .btn{width:100%}}
+@media(max-width:760px){header{padding-top:1.6rem}.grid{grid-template-columns:1fr 1fr;gap:.7rem}
+ .tabs{position:sticky;top:0;z-index:20;background:rgba(10,10,10,.92);padding:.5rem;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start}
+ .tab{white-space:nowrap}.panel{margin-inline:.2rem;padding:1rem}.toolbar{gap:.4rem}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}.bar{flex-direction:column;border-radius:24px}
+ .btn{width:100%}.logo{font-size:2.6rem}.pills{display:none}}
+body.light .aurora{display:none}body.light .card,body.light .panel{backdrop-filter:none;box-shadow:none}
+body.light *{animation:none!important;transition:none!important}
+.chatlog{display:grid;gap:.6rem;text-align:left;max-height:46vh;overflow:auto}
+.msg{border:1px solid var(--line);border-radius:14px;padding:.7rem .9rem;background:var(--glass)}
+.msg.me{background:#fafafa;color:#000}.drop{border:1.5px dashed var(--line);border-radius:16px;padding:1.2rem;text-align:center;color:var(--mut)}
+.drop.on{border-color:#fff;color:#fff}
 </style></head><body>
 <div class="aurora"></div>
 <header>
@@ -203,8 +208,8 @@ input[type=range]{accent-color:var(--acc2)}
  e scarica.</p>
  <div class="pills"><span class="pill">🧠 RL che impara dai tuoi gusti</span>
  <span class="pill">👁 OpenCV + YOLOv5</span>
- <span class="pill">🌍 Centinaia di siti</span>
- <span class="pill">⬇ Qualità fino a 1080p+</span></div>
+ <span class="pill">🌍 Ricerca multisito +90%</span>
+ <span class="pill">⬜ UI bianco e nero v0.5</span><button class="pill" id="lightBtn" type="button">🪶 Modalità leggera</button></div>
 </header>
 <div class="searchwrap">
  <form class="bar" id="f">
@@ -239,6 +244,7 @@ input[type=range]{accent-color:var(--acc2)}
  <button class="tab" data-view="images" onclick="showView('images')">🖼 Immagini</button>
  <button class="tab" data-view="profiles" onclick="showView('profiles')">🧠 Profili</button>
  <button class="tab" data-view="stats" onclick="showView('stats')">📊 Statistiche</button>
+ <button class="tab" data-view="lens" onclick="showView('lens')">🔍 Lens + Chat</button>
  <button class="tab" data-view="settings" onclick="showView('settings')">⚙ Impostazioni</button>
 </nav>
 <main>
@@ -270,6 +276,18 @@ input[type=range]{accent-color:var(--acc2)}
    <ul class="queue" id="dlQueue"><li>Nessun download in questa sessione.</li></ul>
   </section>
  </section>
+ <section class="view" id="view-lens">
+  <section class="panel" style="max-width:980px"><h2>🔍 Lens + Chatbot</h2>
+   <p style="color:var(--mut)">Carica un'immagine: analisi locale di oggetti, scena, colori e testo.
+   Nessuna identificazione di persone. Poi chiedi in chat o cerca video simili.</p>
+   <div class="drop" id="lensDrop">Trascina qui un'immagine o un MP4 o
+    <label class="chip">scegli file<input type="file" id="lensFile" accept="image/*,video/mp4" hidden></label></div>
+   <div id="lensOut" style="margin-top:1rem"></div>
+   <div class="chatlog" id="chatLog" style="margin-top:1rem"></div>
+   <form class="bar" id="chatForm" style="margin-top:.8rem">
+    <input id="chatQ" placeholder="Chiedi qualcosa sull'immagine o cerca un video…">
+    <button class="btn" type="submit">Invia</button></form>
+  </section></section>
  <section class="view" id="view-settings">
   <section class="panel" style="max-width:980px"><h2>⚙ Impostazioni</h2>
    <div class="settings-grid">
@@ -616,6 +634,33 @@ async function loadStats(){
    `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
  }catch(e){}
 }
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lensData=null;
+$("#lightBtn").onclick=()=>{document.body.classList.toggle("light");
+ localStorage.setItem("vtool-light",document.body.classList.contains("light")?"1":"");};
+if(localStorage.getItem("vtool-light")||matchMedia("(prefers-reduced-motion: reduce)").matches
+ ||(navigator.deviceMemory&&navigator.deviceMemory<=4))document.body.classList.add("light");
+async function lensAnalyze(file){if(!file)return;
+ const isVideo=file.type.startsWith("video")||file.name.toLowerCase().endsWith(".mp4");
+ const buf=await file.arrayBuffer();let bin="";const bytes=new Uint8Array(buf);
+ for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ const r=await fetch(isVideo?"/api/video":"/api/lens",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({image_b64:btoa(bin),video_b64:btoa(bin),filename:file.name})});
+ lensData=await r.json();
+ $("#lensOut").innerHTML="<div class=msg>"+esc(lensData.summary||lensData.error||"Analisi completata")+"</div>"+
+  (lensData.search_query?`<p><button class="chip" onclick="lensSearch()">🎬 Cerca video: ${esc(lensData.search_query)}</button></p>`:"");}
+function lensSearch(){if(lensData&&lensData.search_query){showView("videos");
+ $("#q").value=lensData.search_query;$("#f").requestSubmit();}}
+$("#lensFile").onchange=e=>lensAnalyze(e.target.files[0]);
+const drop=$("#lensDrop");["dragover","dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{
+ e.preventDefault();drop.classList.toggle("on",ev==="dragover");
+ if(ev==="drop")lensAnalyze(e.dataTransfer.files[0]);}));
+$("#chatForm").onsubmit=async e=>{e.preventDefault();const q=$("#chatQ").value.trim();if(!q)return;
+ $("#chatLog").innerHTML+=`<div class="msg me">${esc(q)}</div>`;$("#chatQ").value="";
+ const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({question:q,lens:lensData})});const d=await r.json();
+ $("#chatLog").innerHTML+=`<div class="msg">${esc(d.answer||d.error||"")}</div>`;
+ $("#chatLog").scrollTop=1e9;};
 loadStats();loadProfiles();loadSettings();
 </script></body></html>
 """
@@ -814,6 +859,56 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                 self._json({"ok": True, "intensity":
                             ag.set_intensity(value)
                             if hasattr(ag, "set_intensity") else value})
+            elif self.path in ("/api/lens", "/api/chat", "/api/video"):
+                try:
+                    from .lens import analyze_image, chat_about_image
+                    if self.path == "/api/video":
+                        import base64
+                        raw = base64.b64decode(data.get("video_b64", ""))
+                        if len(raw) > 80_000_000:
+                            raise ValueError("video troppo grande (max 80 MB)")
+                        from .video_analysis import analyze_video
+                        result = analyze_video(raw, filename=data.get(
+                            "filename", "video.mp4"))
+                        queries = result.get("search_queries") or []
+                        if queries:
+                            first = queries[0]
+                            result["search_query"] = (
+                                first.get("query") if isinstance(first, dict)
+                                else str(first))
+                        self._json(result)
+                    elif self.path == "/api/lens":
+                        import base64
+                        raw = base64.b64decode(data.get("image_b64", ""))
+                        if len(raw) > 12_000_000:
+                            raise ValueError("immagine troppo grande (max 12 MB)")
+                        try:
+                            from .enhance import prepare_for_analysis
+                            enhanced = prepare_for_analysis(raw)
+                            raw = enhanced.png_bytes
+                        except Exception:
+                            enhanced = None
+                        result = analyze_image(raw, ocr=True)
+                        if enhanced:
+                            result["enhance"] = enhanced.report
+                        queries = result.get("search_queries") or []
+                        if queries:
+                            first = queries[0]
+                            result["search_query"] = (
+                                first.get("query") if isinstance(first, dict)
+                                else str(first))
+                        self._json(result)
+                    else:
+                        lens = data.get("lens") or {}
+                        if lens.get("kind") == "video" or "frames" in lens:
+                            from .video_analysis import chat_about_video
+                            self._json(chat_about_video(
+                                lens, data.get("question", "")))
+                        else:
+                            self._json(chat_about_image(
+                                lens, data.get("question", "")))
+                except Exception as exc:
+                    self._json({"error": str(exc)}, 500)
             elif self.path == "/api/reset":
                 (agent().reset_learning() if hasattr(agent(), 'reset_learning')
                  else ContextualBandit().reset_learning())

@@ -486,5 +486,5 @@ class TestQueryAnalysis(unittest.TestCase):
         from vtool.settings import Settings
         s = Settings.from_dict({"deep_search": False, "max_variants": 99})
         self.assertFalse(s.deep_search)
-        self.assertEqual(s.max_variants, 16)
+        self.assertEqual(s.max_variants, 32)
         self.assertTrue(Settings().deep_search)
