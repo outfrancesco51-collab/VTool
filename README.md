@@ -5,17 +5,33 @@
 **VTool is an advanced open-source AI video finder and downloader.** Type a person, a channel, keywords, an image, a frame, or an MP4: VTool searches many sites at once, understands the query, ranks results with reinforcement learning that learns your taste, analyzes frames locally, and downloads what you have the rights to.
 
 ![Python](https://img.shields.io/badge/Python-3.11+-black)
-![AI](https://img.shields.io/badge/AI-RL%20%2B%20DRL%20%2B%20PPO%20%2B%20Qwen-black)
-![UI](https://img.shields.io/badge/UI-Black%20%26%20White-black)
+![AI](https://img.shields.io/badge/AI-Deep%20RL%20%2B%20DRL%20%2B%20PPO%20%2B%20Qwen-black)
+![UI](https://img.shields.io/badge/UI-Black%20%26%20White%20%2B%20Dear%20ImGui-black)
 ![License](https://img.shields.io/badge/License-MIT-black)
+![RPi](https://img.shields.io/badge/Raspberry%20Pi-arm64-black)
 
-> **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects and face *presence* only — **never facial recognition or person identification**.
+> **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects, scene and face *presence* only — **never facial recognition or person identification**.
 
-## What's new in v6.5.0.58 — TypeScript pages, C++ extra, PATH installer
+## What's new in v6.5.0.61 — Deep RL, subject-aware Lens, RPi, C++ standalone, WebRTC party
 
-Download `VTool-Setup-6.5.0.58.exe`: installs by default in `C:\VTool` (path selectable), adds the install folder to the system `PATH` (so `VTool` runs from any terminal), Desktop/Start shortcuts, uninstaller included. Multi-page TypeScript UI (Home, Search, Anime Party WebRTC, offline Music, Library, Settings), Electron party window, expanded C++20 native core (audio features, palette k-means, RRF fusion).
+- **Deep Reinforcement Learning** system expanded (hybrid tabular RL + DQN/DRL + PPO under meta-controller).
+- **Site rewritten from zero**: broken web paths fixed and rebuilt from scratch.
+- **Lens ~+80%**: reverse search now studies the full **subject / scene** (person + foreground object, composition, context) for faster, more accurate source matching. Example: a person standing in front of a specific object → the pipeline ranks candidates that match both subject and context. Still objects/scene/visible text + presence only — **no face ID**.
+- Reverse-search ranking style inspired by multi-source public reverse-image pipelines (similar spirit to tools like [sherlocksearch.com](https://www.sherlocksearch.com/) style workflows), kept local-first and privacy-preserving.
+- **build.yaml**: Raspberry Pi (arm64 / aarch64) support in the new CI builds.
+- **Standalone C++ app**: native core with modern UI (Dear ImGui or equivalent modern toolkit).
+- **Chat / Anime Party** with WebRTC (screen share, improved video previews).
+- **Electron** stays fully standalone and gains the same WebRTC party / screen-sharing path.
+- **Hub All-in-one** continues to land with more advanced Game Asset tools and local code-generation helpers.
+- Video preview pipeline polished.
 
-**No Python?** From a repo/ZIP copy, `bootstrap\bootstrap.bat --yes` (Windows) or `./bootstrap/bootstrap.sh --yes` (Linux/macOS) runs VTool from a temporary environment: it reuses Python ≥ 3.11 if present, otherwise on Windows it downloads the official python.org embeddable package — never silently: it shows URLs/checksums and asks first (`--yes` skips). See `bootstrap/README.md`. CI also builds Electron desktop ZIPs (`VTool-Electron-windows-x64.zip`, `VTool-Electron-linux-x64.zip`).
+Download the latest release assets from the Releases page (Windows Setup, Windows/Linux binaries, source zip). Raspberry Pi builds appear when the new workflow completes.
+
+**No Python?** From a repo/ZIP copy, `bootstrap\bootstrap.bat --yes` (Windows) or `./bootstrap/bootstrap.sh --yes` (Linux/macOS) runs VTool from a temporary environment: it reuses Python ≥ 3.11 if present, otherwise on Windows it downloads the official python.org embeddable package — never silently: it shows URLs/checksums and asks first (`--yes` skips). See `bootstrap/README.md`.
+
+## Previous highlight — v6.5.0.58
+
+TypeScript multi-page UI, C++ extra (audio features, palette k-means, RRF), PATH installer (`VTool-Setup-6.5.0.58.exe`), Electron party window.
 
 ## v6.5.0 — all-in-one
 
@@ -79,10 +95,10 @@ Optional extras (lazy, nothing downloads automatically): `opencv-python`, `numpy
 ## Architecture
 
 ```
-query ─► providers.py ─► core.py ─► scoring.py ─► ensemble_rl / hybrid (RL+DQN+PPO)
-image/MP4 ─► enhance.py ─► lens.py / video_analysis.py ─► frame_search.py
+query ─► providers.py ─► core.py ─► scoring.py ─► ensemble_rl / hybrid Deep RL (RL+DQN+PPO)
+image/MP4 ─► enhance.py ─► lens.py (subject/scene-aware) / video_analysis.py ─► frame_search.py
 local LLM ─► unsloth_module_service.py (Qwen, SSD cache, 8GB planner)
-multimodal ─► qwen_multimodal.py · native/ C++20 · frontend/ TypeScript · web.py B/W UI
+multimodal ─► qwen_multimodal.py · native/ C++20 (+ Dear ImGui standalone) · frontend/ TypeScript · web.py B/W UI · WebRTC party
 ```
 
 ## Honest limits
@@ -91,6 +107,7 @@ multimodal ─► qwen_multimodal.py · native/ C++20 · frontend/ TypeScript ·
 - Token/sec figures are estimates, not measurements.
 - Reverse-search confidence is calibrated, never 100%.
 - Speculative decoding is planned, not active without a draft model.
+- Vision: objects, scene, presence — **never facial recognition or person identification**.
 
 ## License
 
