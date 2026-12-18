@@ -1,5 +1,5 @@
 {
-  "description": "Client TypeScript tipizzato per l'API HTTP di VTool (search, images, lens, chat, settings). Zero dipendenze runtime.",
+  "description": "Client TypeScript tipizzato per l'API HTTP di VTool (search, images, lens, vision, dual-stack, chat, party, settings). Zero dipendenze runtime.",
   "devDependencies": {
     "typescript": "^5.7.0"
   },
@@ -26,6 +26,10 @@
     "./music": {
       "default": "./dist/music-client.js",
       "types": "./dist/music-client.d.ts"
+    },
+    "./modules": {
+      "default": "./dist/modules/index.js",
+      "types": "./dist/modules/index.d.ts"
     }
   },
   "files": [
@@ -42,5 +46,5 @@
   "sideEffects": false,
   "type": "module",
   "types": "./dist/api-client.d.ts",
-  "version": "6.5.0.58"
+  "version": "6.5.1.0"
 }

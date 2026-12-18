@@ -1,3 +1,13 @@
+## 6.5.1.0
+- **Dual-stack ranking**: Machine Learning ranker + Deep RL run *alongside* the full ensemble RL stack (not a replacement). See `vtool/ml/dual_stack.py` and `docs/DUAL_STACK_RL_ML.md`.
+- **vtool-vision-1**: custom vision model (`vtool/vision/vtool_vision_1.py`) — subject/scene/object reverse search, up to **200 matches**, calibrated confidence. Face presence only; **never** facial recognition or person identification.
+- Reverse-search breadth inspired by multi-source public reverse-image workflows (local-first, privacy-preserving).
+- **TypeScript advanced modules**: `frontend/src/modules/` — vision-client, dual-stack-client, webrtc-party.
+- **CI (`build.yaml`)**: Raspberry Pi arm64 source package job; standalone C++ build job (Windows/Linux); tests on ubuntu/windows/macos; version tag `v6.5.1.0`.
+- **Native standalone**: `BUILD_STANDALONE` CMake option + `standalone_main.cpp` shell (Dear ImGui integration point).
+- **Icon**: cleaner geometric SVG (`assets/icon.svg`).
+- Docs: `docs/VTOOL_VISION_1.md`, `docs/DUAL_STACK_RL_ML.md`, `docs/ROADMAP_6.5.1.md`.
+
 ## 6.5.0.61
 - **Deep Reinforcement Learning** system expanded (hybrid tabular RL + DQN/DRL + PPO under meta-controller, stronger reward shaping and calibration).
 - **Site rewrite from zero**: web UI / backend paths that were broken have been rewritten and rebuilt from scratch.

@@ -1,5 +1,5 @@
 #define MyAppName "VTool"
-#define MyAppVersion "6.5.0.58"
+#define MyAppVersion "6.5.1.0"
 #define MyAppPublisher "outfrancesco51-collab"
 #define MyAppExeName "VTool.exe"
 [Setup]
@@ -16,7 +16,7 @@ UsePreviousAppDir=yes
 DefaultGroupName=VTool
 DisableProgramGroupPage=no
 OutputDir=..\dist-installer
-OutputBaseFilename=VTool-Setup-6.5.0.58
+OutputBaseFilename=VTool-Setup-6.5.1.0
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
