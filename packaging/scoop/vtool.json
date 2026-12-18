@@ -1,0 +1,20 @@
+{
+  "version": "6.5.1.0",
+  "description": "VTool — AI video finder (dual-stack RL+ML, local vision)",
+  "homepage": "https://github.com/outfrancesco51-collab/VTool",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/outfrancesco51-collab/VTool/releases/download/v6.5.1.0/VTool-windows-x64.exe",
+      "bin": [["VTool-windows-x64.exe", "vtool"]]
+    }
+  },
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/outfrancesco51-collab/VTool/releases/download/v$version/VTool-windows-x64.exe"
+      }
+    }
+  }
+}

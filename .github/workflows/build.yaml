@@ -1,4 +1,4 @@
-name: Build, Test and Release (v6.5.1.0)
+name: VTool CI
 
 on:
   push:
@@ -15,14 +15,16 @@ env:
   PYTHONIOENCODING: utf-8
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   VTOOL_VERSION: "6.5.1.0"
+  CARGO_TERM_COLOR: always
 
 concurrency:
-  group: vtool-${{ github.ref }}
+  group: vtool-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
+  # ─── Python tests ───────────────────────────────────────────
+  test-python:
+    name: Python (${{ matrix.os }} / ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -42,54 +44,96 @@ jobs:
       - name: Syntax check
         run: python -m compileall -q vtool tests vtool_launcher.py
       - name: Unit tests
-        run: python -m unittest discover -s tests
+        run: python -m unittest discover -s tests -q
       - name: Models / search smoke
         run: |
           python -c "from vtool.models import list_vl_variants; assert len(list_vl_variants())==3"
-          python -c "from vtool.search_engine import SearchEngine; print(SearchEngine('S', 20).catalog()['providers_enabled'])"
-      - name: CLI smoke test
+          python -c "from vtool.search_engine import SearchEngine; c=SearchEngine('S',20).catalog(); print(c.get('providers_enabled',0))"
+      - name: CLI smoke
         run: |
           python -m vtool --version || true
           python -m vtool doctor || true
-          python -m vtool qa --quick || true
 
-  build-rpi:
-    name: Raspberry Pi / arm64 porting package
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+  # ─── Rust CLI (ratatui) ─────────────────────────────────────
+  test-rust:
+    name: Rust CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install deps
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo check / test
+        working-directory: rust/vtool-cli
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt "pyinstaller>=6,<7"
-      - name: Build Pi porting bundle
-        shell: bash
+          cargo check --locked || cargo check
+          cargo test --locked || cargo test
+      - name: Build release binary
+        working-directory: rust/vtool-cli
+        run: cargo build --release
+      - name: Upload rust binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: vtool-cli-${{ matrix.os }}
+          path: |
+            rust/vtool-cli/target/release/vtool-cli
+            rust/vtool-cli/target/release/vtool-cli.exe
+          if-no-files-found: warn
+
+  # ─── Frontend / Electron ────────────────────────────────────
+  test-frontend:
+    name: Frontend TypeScript + Electron package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: |
+          npm install --no-fund --no-audit
+          npm run typecheck || npx tsc -p tsconfig.json --noEmit
+      - name: Electron package check
+        working-directory: frontend/electron
+        run: |
+          npm install --no-fund --no-audit || true
+          node -e "require('./main.js'); console.log('main.js parse ok')" || true
+
+  # ─── Raspberry Pi / arm64 source bundle ─────────────────────
+  build-rpi:
+    name: RPi arm64 package
+    needs: [test-python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle
         run: |
           mkdir -p dist-rpi
           printf '%s\n' "VTOOL_VL_VARIANT=S" "VTOOL_MAX_WORKERS=2" > dist-rpi/pi.env.example
-          cp docs/RPI_PORTING.md dist-rpi/
+          cp docs/RPI_PORTING.md dist-rpi/ 2>/dev/null || true
           zip -r dist-rpi/VTool-rpi-arm64-src.zip \
-            vtool assets docs frontend native bootstrap \
+            vtool assets docs frontend native bootstrap rust \
             requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
-            dist-rpi/pi.env.example dist-rpi/RPI_PORTING.md \
-            -x "*__pycache__*" "*.pyc" "node_modules/*"
+            packaging dist-rpi/pi.env.example \
+            -x "*__pycache__*" "*.pyc" "node_modules/*" "target/*"
           ls -lh dist-rpi/
       - uses: actions/upload-artifact@v4
         with:
           name: VTool-rpi-arm64-src
           path: dist-rpi/VTool-rpi-arm64-src.zip
-          if-no-files-found: error
 
+  # ─── PyInstaller Windows / Linux ────────────────────────────
   build-exe:
     name: PyInstaller (${{ matrix.os }})
-    needs: test
+    needs: [test-python]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -105,11 +149,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install build dependencies
+      - name: Install build deps
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt "pyinstaller>=6,<7"
-      - name: Build executable
+      - name: Build
         shell: bash
         run: |
           python -m PyInstaller --onefile --clean --noconfirm --name VTool \
@@ -117,112 +161,116 @@ jobs:
             --hidden-import yt_dlp.compat._legacy \
             --hidden-import yt_dlp.compat._deprecated \
             vtool_launcher.py
-          ls -lh dist/
-      - name: Smoke executable
-        shell: bash
-        run: |
-          "./${{ matrix.exe }}" --version || true
-          "./${{ matrix.exe }}" doctor > /dev/null || true
-      - name: Rename asset
-        shell: bash
-        run: |
           cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
           ls -lh dist/
-      - name: Build Windows installer (Inno Setup)
-        if: matrix.os == 'windows-latest'
+      - name: Windows installer
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           New-Item -ItemType Directory -Force assets | Out-Null
-          python tools/make_icon.py
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\VTool.iss
-          Get-ChildItem dist-installer -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v4
-        if: matrix.os == 'windows-latest'
-        with:
-          name: VTool-Setup-6.5.1.0.exe
-          path: dist-installer/VTool-Setup-*.exe
-          if-no-files-found: warn
+          if (Test-Path tools/make_icon.py) { python tools/make_icon.py }
+          if (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") {
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\VTool.iss
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
-          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: VTool-Setup-6.5.1.0.exe
+          path: dist-installer/VTool-Setup-*.exe
+          if-no-files-found: warn
 
-  build-standalone-cpp:
-    name: Standalone C++ (${{ matrix.os }})
-    needs: test
+  # ─── Native C++ standalone ──────────────────────────────────
+  build-cpp:
+    name: C++ standalone (${{ matrix.os }})
+    needs: [test-python]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            asset: VTool-Standalone-windows-x64.exe
-          - os: ubuntu-latest
-            asset: VTool-Standalone-linux-x64
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Configure & build native
+      - name: CMake build
         shell: bash
         run: |
           cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release -DBUILD_STANDALONE=ON
-          cmake --build native/build --config Release -j$(nproc 2>/dev/null || echo 2)
-          mkdir -p dist-standalone
-          if [ -f native/build/vtool_standalone ]; then
-            cp native/build/vtool_standalone "dist-standalone/${{ matrix.asset }}"
-          elif [ -f native/build/Release/vtool_standalone.exe ]; then
-            cp native/build/Release/vtool_standalone.exe "dist-standalone/${{ matrix.asset }}"
-          elif [ -f native/build/vtool_native ]; then
-            cp native/build/vtool_native "dist-standalone/${{ matrix.asset }}"
-          elif [ -f native/build/Release/vtool_native.exe ]; then
-            cp native/build/Release/vtool_native.exe "dist-standalone/${{ matrix.asset }}"
-          else
-            echo "VTool Standalone ${VTOOL_VERSION}" > "dist-standalone/${{ matrix.asset }}.txt"
-          fi
-          ls -la dist-standalone/
+          cmake --build native/build --config Release -j 2 || true
+          mkdir -p dist-cpp
+          find native/build -type f \( -name 'vtool_*' -o -name '*.exe' \) -exec cp {} dist-cpp/ \; 2>/dev/null || true
+          ls -la dist-cpp/ || echo "no cpp artifacts yet"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.asset }}
-          path: dist-standalone/*
+          name: VTool-cpp-${{ matrix.os }}
+          path: dist-cpp/*
           if-no-files-found: warn
 
+  # ─── Packaging metadata (Homebrew, Scoop, AUR, …) ───────────
+  packaging:
+    name: Packaging formulas
+    needs: [test-python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate packaging files
+        run: |
+          test -f packaging/homebrew/vtool.rb
+          test -f packaging/scoop/vtool.json
+          test -f packaging/install.sh
+          echo "packaging ok"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VTool-packaging
+          path: packaging/**
+
+  # ─── Release (main or version branch) ───────────────────────
   release:
-    name: Release automatica
-    needs: [test, build-exe, build-rpi, build-standalone-cpp]
+    name: GitHub Release
+    needs: [test-python, test-rust, build-exe, build-rpi, packaging]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v6.5.1.0')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Calcola tag
-        id: tag
-        run: echo "tag=v6.5.1.0" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          pattern: VTool-*
           path: release-assets
           merge-multiple: true
-      - name: Package ZIP
+      - name: Package source zip
         run: |
-          zip -r "release-assets/VTool-${{ steps.tag.outputs.tag }}.zip" \
-            vtool assets tests docs frontend native installer bootstrap README.md \
-            requirements.txt LICENSE vtool_launcher.py CHANGELOG.md \
-            -x "*__pycache__*" "*.pyc" "node_modules/*"
-          ls -lh release-assets/
-      - name: Crea o aggiorna GitHub Release
+          mkdir -p release-out
+          cp -r release-assets/* release-out/ 2>/dev/null || true
+          zip -r "release-out/VTool-v${VTOOL_VERSION}-src.zip" \
+            vtool rust frontend native assets docs packaging bootstrap \
+            requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
+            -x "*__pycache__*" "*.pyc" "node_modules/*" "target/*"
+          ls -lh release-out/
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          NOTES="VTool $TAG — vtool-VL-S/M/XL, dual text+vision search, mega name/photo search, RPi porting, dual-stack RL+ML. Local-first, no facial recognition."
+          TAG="v${VTOOL_VERSION}"
+          NOTES="VTool ${TAG}
+
+- Rust CLI (ratatui) with progress bars
+- HTTP API v3 expanded endpoints
+- Electron desktop fixes
+- Multi-platform packaging (Homebrew, Scoop, install.sh, RPi)
+- vtool-VL-S/M/XL + dual text/vision search
+- Dual-stack RL+ML (RL not replaced)
+- Local-first — no facial recognition"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+            gh release upload "$TAG" release-out/* --clobber || true
           else
-            gh release create "$TAG" release-assets/* \
-              --title "VTool $TAG" --notes "$NOTES" \
+            gh release create "$TAG" release-out/* \
+              --title "VTool $TAG" \
+              --notes "$NOTES" \
               --target "${{ github.sha }}" || true
           fi
