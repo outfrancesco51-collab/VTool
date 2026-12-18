@@ -30,7 +30,7 @@ def _check_vl_catalog() -> None:
         assert need in ids, need
     assert get_vl_variant("70b").params_b == 70.0
     assert get_vl_variant("3b").params_b == 3.0
-    assert get_vl_variant("XXL").privacy["facial_recognition"] is False
+    assert get_vl_variant("XXL").as_dict()["privacy"]["facial_recognition"] is False
 
 
 def _check_pytorch_arch_meta() -> None:
