@@ -7,6 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+option(BUILD_STANDALONE "Build Dear ImGui-style standalone app shell" ON)
+option(BUILD_TESTING "Build unit tests" ON)
+
 add_library(vtool_native_core INTERFACE)
 target_include_directories(vtool_native_core INTERFACE include)
 
@@ -16,6 +19,23 @@ if(MSVC)
   target_compile_options(vtool_native PRIVATE /W4)
 else()
   target_compile_options(vtool_native PRIVATE -Wall -Wextra -O2)
+endif()
+
+# Standalone app target (UI shell — Dear ImGui integration point)
+if(BUILD_STANDALONE)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/standalone_main.cpp")
+    add_executable(vtool_standalone src/standalone_main.cpp)
+  else()
+    # Fallback: reuse main until full ImGui UI lands
+    add_executable(vtool_standalone src/main.cpp)
+  endif()
+  target_link_libraries(vtool_standalone PRIVATE vtool_native_core)
+  target_compile_definitions(vtool_standalone PRIVATE VTOOL_STANDALONE=1)
+  if(MSVC)
+    target_compile_options(vtool_standalone PRIVATE /W4)
+  else()
+    target_compile_options(vtool_standalone PRIVATE -Wall -Wextra -O2)
+  endif()
 endif()
 
 include(CTest)
