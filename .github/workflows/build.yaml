@@ -43,15 +43,18 @@ jobs:
         run: python -m compileall -q vtool tests vtool_launcher.py
       - name: Unit tests
         run: python -m unittest discover -s tests
+      - name: Models / search smoke
+        run: |
+          python -c "from vtool.models import list_vl_variants; assert len(list_vl_variants())==3"
+          python -c "from vtool.search_engine import SearchEngine; print(SearchEngine('S', 20).catalog()['providers_enabled'])"
       - name: CLI smoke test
         run: |
           python -m vtool --version || true
           python -m vtool doctor || true
           python -m vtool qa --quick || true
 
-  # Raspberry Pi / ARM64 Linux cross-friendly build
   build-rpi:
-    name: Raspberry Pi / arm64 package
+    name: Raspberry Pi / arm64 porting package
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -64,14 +67,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt "pyinstaller>=6,<7"
-      - name: Build linux arm64-ready script bundle
+      - name: Build Pi porting bundle
         shell: bash
         run: |
           mkdir -p dist-rpi
-          # Portable source + launcher package for Pi (native aarch64 runners optional)
+          printf '%s\n' "VTOOL_VL_VARIANT=S" "VTOOL_MAX_WORKERS=2" > dist-rpi/pi.env.example
+          cp docs/RPI_PORTING.md dist-rpi/
           zip -r dist-rpi/VTool-rpi-arm64-src.zip \
             vtool assets docs frontend native bootstrap \
-            requirements.txt vtool_launcher.py README.md LICENSE \
+            requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
+            dist-rpi/pi.env.example dist-rpi/RPI_PORTING.md \
             -x "*__pycache__*" "*.pyc" "node_modules/*"
           ls -lh dist-rpi/
       - uses: actions/upload-artifact@v4
@@ -144,7 +149,6 @@ jobs:
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
-  # Standalone C++ app (Dear ImGui path) — Windows + Linux
   build-standalone-cpp:
     name: Standalone C++ (${{ matrix.os }})
     needs: test
@@ -175,7 +179,6 @@ jobs:
           elif [ -f native/build/Release/vtool_native.exe ]; then
             cp native/build/Release/vtool_native.exe "dist-standalone/${{ matrix.asset }}"
           else
-            echo "Standalone binary not produced yet — placeholder marker"
             echo "VTool Standalone ${VTOOL_VERSION}" > "dist-standalone/${{ matrix.asset }}.txt"
           fi
           ls -la dist-standalone/
@@ -215,7 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
-          NOTES="VTool $TAG — dual-stack ML+Deep-RL, vtool-vision-1, RPi, standalone C++, subject-aware reverse search (up to 200 matches). Local-first, no facial recognition."
+          NOTES="VTool $TAG — vtool-VL-S/M/XL, dual text+vision search, mega name/photo search, RPi porting, dual-stack RL+ML. Local-first, no facial recognition."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
           else
