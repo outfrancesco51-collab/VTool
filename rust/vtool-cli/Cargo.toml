@@ -2,7 +2,7 @@
 name = "vtool-cli"
 version = "6.5.1"
 edition = "2021"
-description = "VTool terminal UI — ratatui progress bars, search, vision, doctor"
+description = "VTool CLI ufficiale Rust Windows CMD/Linux: search/download/music/party/composite/ai/settings"
 license = "MIT"
 repository = "https://github.com/outfrancesco51-collab/VTool"
 
@@ -20,6 +20,7 @@ serde_json = "1"
 anyhow = "1"
 indicatif = "0.17"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+vtool-composite = { path = "../vtool-composite", default-features = false, features = ["std"] }
 
 [profile.release]
 lto = true

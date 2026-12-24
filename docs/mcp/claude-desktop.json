@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "vtool": {
+      "command": "python",
+      "args": ["-m", "vtool.mcp_server"],
+      "cwd": "C:\\VTool",
+      "env": { "PYTHONPATH": "C:\\VTool" }
+    }
+  }
+}

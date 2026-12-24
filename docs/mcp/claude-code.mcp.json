@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "vtool": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["-m", "vtool.mcp_server"],
+      "env": { "PYTHONPATH": "." }
+    }
+  }
+}

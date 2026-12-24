@@ -569,8 +569,8 @@ def cmd_hardware(args) -> int:
 
 def cmd_search_plan(args) -> int:
     import json as _json
-    from .advanced_search import search_plan
-    print(_json.dumps(search_plan(" ".join(args.query)),
+    from .advanced_search import extended_search_plan
+    print(_json.dumps(extended_search_plan(" ".join(args.query)),
                       ensure_ascii=False, indent=2))
     return 0
 

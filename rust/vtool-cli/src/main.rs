@@ -41,6 +41,81 @@ enum Commands {
     Api {
         path: String,
     },
+    /// Ricerca espansa paginata parallela con match % spiegato
+    SearchExpanded {
+        query: String,
+        #[arg(long, default_value_t = 3)]
+        pages: usize,
+        #[arg(long, default_value_t = 20)]
+        per_page: usize,
+    },
+    /// Registro provider API pubbliche + extractor yt-dlp installati
+    Providers,
+    /// Download SOLO contenuti con diritti: richiede --rights-confirmed
+    Download {
+        url: String,
+        #[arg(long)]
+        rights_confirmed: bool,
+        #[arg(long, default_value = "best")]
+        quality: String,
+    },
+    /// Cerca brani nel catalogo/libreria musica
+    Music {
+        query: String,
+        #[arg(long, default_value = "")]
+        language: String,
+    },
+    /// Crea party WebRTC/PeerJS, stampa codice invito
+    PartyCreate {
+        #[arg(long, default_value = "Host")]
+        host: String,
+        #[arg(long, default_value = "VTool Party")]
+        title: String,
+    },
+    /// Render frame compositing Rust locale (niente backend)
+    Composite {
+        #[arg(long, default_value = "vtool-composite-frame.png")]
+        out: String,
+        #[arg(long, default_value_t = 1.2)]
+        time: f32,
+        #[arg(long, default_value_t = 960)]
+        width: u32,
+        #[arg(long, default_value_t = 540)]
+        height: u32,
+    },
+    /// Profili piattaforma compositing (windows/linux/raspberry/vm/mini/psp-lite)
+    CompositeProfiles,
+    /// Chat AI locale (Qwen via backend Ollama/Unsloth scelto dall'utente)
+    Ai {
+        message: String,
+    },
+    /// Cerca nelle 406 impostazioni
+    Settings {
+        #[arg(default_value = "")]
+        query: String,
+    },
+    /// Catalogo funzionalita/settings con stato onesto
+    Features,
+    /// Info MCP server + config Claude/Codex/Gemini
+    McpInfo,
+}
+
+fn urlencode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn print_json(v: &Value) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(v)?);
+    Ok(())
 }
 
 fn client() -> reqwest::blocking::Client {
@@ -244,7 +319,103 @@ fn main() -> Result<()> {
             let v = get_json(&cli.api, &p)?;
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
+        Commands::SearchExpanded { query, pages, per_page } => {
+            let pb = spinner(&format!("Ricerca espansa «{query}» pagine parallele…"));
+            let v = get_json(&cli.api, &format!(
+                "/api/search/expanded?q={}&pages={pages}&per_page={per_page}",
+                urlencode(&query)));
+            pb.finish_and_clear();
+            print_json(&v?)?;
+        }
+        Commands::Providers => {
+            print_json(&get_json(&cli.api, "/api/providers/registry")?)?;
+        }
+        Commands::Download { url, rights_confirmed, quality } => {
+            if !rights_confirmed {
+                anyhow::bail!("download bloccato: aggiungi --rights-confirmed                                solo per contenuti tuoi o con diritti/licenza");
+            }
+            let body = serde_json::json!({"url": url, "quality": quality});
+            print_json(&post_json(&cli.api, "/api/download", &body)?)?;
+        }
+        Commands::Music { query, language } => {
+            print_json(&get_json(&cli.api, &format!(
+                "/api/music/catalog?q={}&language={}",
+                urlencode(&query), urlencode(&language)))?)?;
+        }
+        Commands::PartyCreate { host, title } => {
+            let body = serde_json::json!({"host": host, "title": title});
+            let v = post_json(&cli.api, "/api/party/create", &body)?;
+            if let Some(code) = v.get("code").and_then(|c| c.as_str()) {
+                println!("🎉 Party creato! Codice invito: {code}");
+            }
+            print_json(&v)?;
+        }
+        Commands::Composite { out, time, width, height } => {
+            let scene = vtool_composite::demo_scene(width, height);
+            let backend = vtool_composite::WgpuReadyBackend { gpu_available: false };
+            use vtool_composite::RenderBackend;
+            let frame = backend.render(&scene, time);
+            let bytes = if out.ends_with(".ppm") { frame.to_ppm() }
+                        else { frame.to_png() };
+            std::fs::write(&out, &bytes)
+                .with_context(|| format!("scrittura {out}"))?;
+            println!("🎬 {out} {width}x{height} t={time:.2}s backend={} {} byte",
+                     backend.name(), bytes.len());
+        }
+        Commands::CompositeProfiles => {
+            for profile in vtool_composite::PlatformProfile::all() {
+                let (name, w, h, note) = profile.describe();
+                println!("{name:<10} {w}x{h}  {note}");
+            }
+        }
+        Commands::Ai { message } => {
+            let body = serde_json::json!({
+                "messages": [{"role": "user", "content": message}]});
+            let v = post_json(&cli.api, "/api/chatbot", &body)?;
+            if let Some(answer) = v.get("answer").and_then(|a| a.as_str()) {
+                println!("{answer}");
+                if let Some(src) = v.get("source").and_then(|a| a.as_str()) {
+                    println!("— fonte: {src}");
+                }
+            } else {
+                print_json(&v)?;
+            }
+        }
+        Commands::Settings { query } => {
+            print_json(&get_json(&cli.api, &format!(
+                "/api/settings/extended?q={}", urlencode(&query)))?)?;
+        }
+        Commands::Features => {
+            print_json(&get_json(&cli.api, "/api/features/catalog")?)?;
+        }
+        Commands::McpInfo => {
+            println!("MCP server: python -m vtool.mcp_server (stdio JSON-RPC)");
+            println!("Config pronte: docs/mcp/claude-desktop.json,                       claude-code.mcp.json, codex-config.toml, gemini-settings.json");
+            println!("Tool: vtool_search_expanded, vtool_providers, vtool_search_plan,");
+            println!("      vtool_music_catalog, vtool_music_identify, vtool_settings_search,");
+            println!("      vtool_party_create, vtool_hardware_profiles, vtool_chat_intent,");
+            println!("      vtool_composite_info");
+        }
     }
     let _ = io::stdout().flush();
     Ok(())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn urlencode_italiano() {
+        assert_eq!(urlencode("gattini divertenti"), "gattini%20divertenti");
+        assert_eq!(urlencode("città"), "citt%C3%A0");
+    }
+    #[test]
+    fn composite_crate_collegata() {
+        let scene = vtool_composite::demo_scene(160, 90);
+        use vtool_composite::RenderBackend;
+        let frame = vtool_composite::CpuBackend.render(&scene, 1.0);
+        assert_eq!((frame.width, frame.height), (160, 90));
+        assert!(frame.to_png().starts_with(&[137, 80, 78, 71]));
+    }
 }

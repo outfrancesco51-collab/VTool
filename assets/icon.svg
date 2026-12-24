@@ -1,20 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="VTool">
-  <title>VTool</title>
-  <!-- Clean geometric V + tool mark — v6.5.1.0 -->
+  <title>VTool — logo ufficiale 6.5.1.0</title>
   <defs>
-    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#111"/>
-      <stop offset="100%" stop-color="#000"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171233"/>
+      <stop offset="55%" stop-color="#0b0e1d"/>
+      <stop offset="100%" stop-color="#03131c"/>
+    </linearGradient>
+    <linearGradient id="v" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cff"/>
+      <stop offset="48%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#ff4d8d"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#g)"/>
-  <rect x="24" y="24" width="464" height="464" rx="96" fill="none" stroke="#fff" stroke-width="3" opacity=".12"/>
-  <!-- Minimal open wrench forming a V -->
-  <g fill="none" stroke="#f5f5f5" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 120 L256 380 L356 120"/>
-    <path d="M156 120 L196 160"/>
-    <path d="M356 120 L316 160"/>
-  </g>
-  <circle cx="256" cy="392" r="22" fill="#f5f5f5"/>
-  <circle cx="256" cy="392" r="10" fill="#111"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect x="22" y="22" width="468" height="468" rx="98" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+  <ellipse cx="256" cy="256" rx="196" ry="196" fill="none" stroke="url(#v)" stroke-opacity="0.35" stroke-width="6" stroke-dasharray="10 18" stroke-linecap="round"/>
+  <path d="M116 118 L226 118 L256 238 L286 118 L396 118 L256 404 Z" fill="url(#v)"/>
+  <path d="M116 118 L226 118 L256 238 L256 404 Z" fill="#ffffff" opacity="0.16"/>
+  <path d="M232 206 L318 256 L232 306 Z" fill="#f0fcff"/>
+  <circle cx="396" cy="118" r="17" fill="#22d3ee"/>
+  <circle cx="396" cy="118" r="7" fill="#06202b"/>
+  <circle cx="116" cy="394" r="11" fill="#ff4d8d"/>
 </svg>
