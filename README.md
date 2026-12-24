@@ -1,64 +1,44 @@
-# VTool
+**Languages:** [English](README.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Português](README.pt.md) · [日本語](README.ja.md) · [中文](README.zh.md)
 
-<p align="center"><img src="assets/icon.svg" width="128" alt="VTool icon"></p>
+# VTool 6.5.1.0
 
-**VTool is an advanced open-source AI video finder and downloader.** Type a person, a channel, keywords, an image, a frame, or an MP4: VTool searches many sites at once, understands the query, ranks results with a **dual stack** of ensemble Reinforcement Learning **plus** Machine Learning + Deep RL, analyzes frames locally with **vtool-vision-1**, and downloads what you have the rights to.
+> Intelligent multi-site video & image search, ranking and download — local-first, explainable, privacy-respecting.
 
-![Python](https://img.shields.io/badge/Python-3.11+-black)
-![AI](https://img.shields.io/badge/AI-Dual%20Stack%20RL%20%2B%20ML%20%2B%20vtool--vision--1-black)
-![UI](https://img.shields.io/badge/UI-TS%20%2B%20Electron%20%2B%20Dear%20ImGui-black)
-![License](https://img.shields.io/badge/License-MIT-black)
-![RPi](https://img.shields.io/badge/Raspberry%20Pi-arm64-black)
-![Branch](https://img.shields.io/badge/branch-v6.5.1.0-blue)
+## What is VTool?
 
-> **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects, scene and face *presence* only — **never facial recognition or person identification**.
+VTool searches several public video/image sources at once, ranks the merged results with transparent scoring engines (stable + beta), learns from your feedback with RL/DRL/PPO agents, analyses thumbnails with OpenCV/YOLO-style vision (objects and scene context only), and downloads media you have the rights to, up to verified 8K beta where the source really provides it.
 
-## What's new in v6.5.1.0 — dual-stack ML+Deep-RL, vtool-vision-1, RPi, standalone
+## Features
 
-Branch: [`v6.5.1.0`](https://github.com/outfrancesco51-collab/VTool/tree/v6.5.1.0)
+- Multi-site search (YouTube, Dailymotion, Internet Archive, Wikimedia Commons, SoundCloud and more via yt-dlp/public APIs)
+- Explainable ranking: BM25, hashing embeddings, cross-features, sigmoid calibration, UCB exploration — every score has a breakdown
+- **6.5.1.0 dynamic vision weight**: analysed thumbnails count more (up to 0.12), unanalysed ones no longer drag the score toward zero
+- **6.5.1.0 A/B logging**: stable-vs-beta comparisons recorded locally (query hashed) to calibrate weights on real feedback
+- RL / DRL / PPO agents and provider weighting that learn from clicks, skips and downloads
+- Reverse image / frame search, lens-style subject search, image search with pixel analysis
+- Web UI, CLI, local HTTP API, TypeScript frontend, Electron shell, Windows installer (default `C:\VTool`, added to PATH)
 
-- **Dual-stack ranking** — ensemble RL stays fully intact; Machine Learning ranker + Deep RL policy head are **added** (not substituted). Fusion weights configurable; up to **200** ranked results. Docs: [DUAL_STACK_RL_ML.md](docs/DUAL_STACK_RL_ML.md).
-- **vtool-vision-1** — custom vision model for subject/scene/object-aware reverse search (≤200 matches, calibrated confidence). Local-first; multi-source ranking breadth inspired by public reverse-image workflows. **No face ID.** Docs: [VTOOL_VISION_1.md](docs/VTOOL_VISION_1.md).
-- **TypeScript modules** — `frontend/src/modules/`: `VisionClient`, `DualStackClient`, `WebRTCPartySession`.
-- **CI** — Raspberry Pi arm64 source package; standalone C++ job; macOS tests; version `6.5.1.0`.
-- **Native standalone** — CMake `BUILD_STANDALONE` + Dear ImGui integration shell.
-- **Clean icon** — geometric SVG refresh.
-- Roadmap: [ROADMAP_6.5.1.md](docs/ROADMAP_6.5.1.md).
+## Install
 
-## Previous — v6.5.0.61
-
-Deep RL expansion, site rewrite, Lens subject-aware (+~80%), RPi build notes, C++/WebRTC party path, Hub expansion.
-
-## Quick start
+Windows: run `VTool-Setup-6.5.1.0.exe` from Releases (installs to `C:\VTool` by default and registers PATH, so `vtool` works in any terminal). From source: Python 3.11+, then:
 
 ```bash
 pip install -r requirements.txt
-python -m vtool search "Lyon among us" --explain-query
-python -m vtool web            # UI on http://127.0.0.1:8765
-python -m vtool frame frame.jpg
-python -m vtool lens analyze photo.jpg
-# Vision (vtool-vision-1)
-python -c "from vtool.vision import VToolVision1; print(VToolVision1().MODEL_ID)"
+python -m vtool --help
 ```
 
-Optional extras (lazy, nothing downloads automatically): `opencv-python`, `numpy`, `torch`, `unsloth`, `diffusers`, `transformers`, `pytesseract`.
+## Usage
 
-## Architecture (6.5.1.0)
+`vtool search "query"` · `vtool --help` for all commands · web UI and API start from the CLI. Scores can be inspected per result (breakdown) and engines compared in A/B.
 
-```
-query ─► providers ─► core ─► DualStackRanker (ensemble RL + ML + Deep RL)
-image/MP4 ─► enhance ─► vtool-vision-1 (subject/scene, ≤200 matches) ─► frame_search
-local LLM ─► unsloth / Qwen planner
-UI ─► TypeScript modules + Electron + native standalone (Dear ImGui path)
-```
+## Limits & honesty
 
-## Honest limits
-
-- Local models optional; fallbacks are explicit.
-- Token/sec figures are estimates.
-- Reverse-search confidence is calibrated, never 100%.
-- Vision: objects, scene, presence — **never facial recognition or person identification**.
+- Download only content you have the rights to; respect each platform's terms and copyright. VTool does not bypass DRM or paywalls.
+- Vision detects generic objects, scene context and face *presence* only — **no facial recognition, no person identification**.
+- Hashing embeddings are lexical, not semantic models; beta weights are hand-set priors until A/B logs calibrate them.
+- 8K is beta and verified against the real stream; if a source only offers lower quality, VTool says so instead of upscaling silently.
+- Some providers depend on yt-dlp and public APIs and can break when sites change.
 
 ## License
 
-MIT. Model weights keep their own licenses.
+MIT — see [LICENSE](LICENSE). Version **6.5.1.0** (single source of truth: `vtool/version.py`).

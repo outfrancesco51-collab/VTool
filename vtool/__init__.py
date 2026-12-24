@@ -13,7 +13,7 @@ vtool-vision-1 subject/scene ranking, VL-S/M/XL catalog, local HTTP API v3.
 Vision: objects, scene, face *presence* only — never facial recognition.
 """
 
-__version__ = "6.5.1.0"
+from vtool.version import __version__  # single source of truth
 
 __all__ = [
     "__version__",

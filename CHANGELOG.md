@@ -1,4 +1,8 @@
 ## 6.5.1.0
+- **Dynamic vision weight** (beta scoring): analysed thumbnails up to 0.12 by confidence/detections, unanalysed 0 with renormalisation; breakdown exposes `pesi`/`pesi_base`/`visione_affidabilita`.
+- **A/B logging** (`vtool/ab_logging.py`): stable-vs-beta JSONL locally, query hashed only, win-rate/reward aggregation for weight calibration.
+- **Single version source** `vtool/version.py`; installer/frontend aligned, drift test. Branch updated over main (hotfix `const esc` included).
+- **README from scratch x10 languages**: en/de/it/fr/es/ar/hi/pt/ja/zh with selector and honest limits.
 - **vtool-VL-S / M / XL** — three ML+Vision catalog variants (edge → workstation). Huge weights are catalog metadata only; **never auto-downloaded** (`VTOOL_VL_*_WEIGHTS`). Docs: `docs/VL_VARIANTS.md`.
 - **Separate text + vision towers** — `TextSearchModel` (name/entity/intent, multi-pass queries) and `VisionSearchModel` (subject/scene photo pipeline) in `vtool/models/`.
 - **Mega search** — `search_mega.py` + `search_engine.py`: search-by-name and search-by-photo/hybrid, provider registry extensible toward large site meshes, dual-stack rank fusion. Docs: `docs/MEGA_SEARCH.md`.

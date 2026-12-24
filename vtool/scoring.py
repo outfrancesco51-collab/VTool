@@ -216,6 +216,47 @@ def _cross_features(query: str, result, bm25_norm: float,
     }
 
 
+def vision_reliability(result) -> float:
+    """How much the vision signal can be trusted, in [0, 1] (6.5.1.0).
+
+    0.0 when the thumbnail was never analysed (no ``vision_signal``,
+    no detections, no explicit ``vision_analyzed`` flag): an absent
+    signal must not silently count as a neutral 0.05-weighted zero.
+    With analysis present, reliability grows with detector confidence
+    (``vision_confidence``) and number of detections, saturating at 1.
+    Presence/scene context only -- never facial recognition.
+    """
+    signal = _get(result, "vision_signal")
+    detections = _get(result, "detections") or []
+    analyzed = bool(_get(result, "vision_analyzed", False))
+    if signal is None and not detections and not analyzed:
+        return 0.0
+    confidence = _get(result, "vision_confidence")
+    base = 0.45 if analyzed or signal is not None else 0.3
+    conf = max(0.0, min(1.0, float(confidence))) \
+        if confidence is not None else 0.5
+    det = min(1.0, len(detections) / 5.0)
+    return max(0.0, min(1.0, base + 0.35 * conf + 0.20 * det))
+
+
+def dynamic_beta_weights(result) -> dict:
+    """Beta weights with a dynamic vision weight (6.5.1.0).
+
+    Vision weight = 0 when unanalysed, else 0.05 + 0.07*reliability
+    (cap 0.12). The other weights are rescaled proportionally so the
+    total stays exactly 1.0: analysed thumbnails genuinely move the
+    ranking, unanalysed ones no longer drag it toward zero.
+    """
+    reliability = vision_reliability(result)
+    vision_w = 0.0 if reliability == 0.0 else min(
+        0.12, BETA_WEIGHTS["visione"] + 0.07 * reliability)
+    others = {k: v for k, v in BETA_WEIGHTS.items() if k != "visione"}
+    scale = (1.0 - vision_w) / sum(others.values())
+    weights = {k: v * scale for k, v in others.items()}
+    weights["visione"] = vision_w
+    return weights
+
+
 # ----------------------------------------------------------------------
 # Breakdown beta
 # ----------------------------------------------------------------------
@@ -259,7 +300,8 @@ def beta_breakdown(query: str, result, corpus, rl_raw: float = 0.0,
                                            or 0.0))),
         "incertezza": uncertainty,
     }
-    weighted = {k: BETA_WEIGHTS[k] * v for k, v in components.items()}
+    weights = dynamic_beta_weights(result)
+    weighted = {k: weights[k] * v for k, v in components.items()}
     pre = sum(weighted.values())
     calibrated = 1.0 / (1.0 + math.exp(-6.0 * (pre - 0.45)))
     final = max(0.0, min(1.0, calibrated + float(channel_adj or 0.0)))
@@ -267,7 +309,9 @@ def beta_breakdown(query: str, result, corpus, rl_raw: float = 0.0,
         "motore": "beta",
         "componenti": {k: round(v, 3) for k, v in components.items()},
         "contributi": {k: round(v, 4) for k, v in weighted.items()},
-        "pesi": dict(BETA_WEIGHTS),
+        "pesi": {k: round(v, 4) for k, v in weights.items()},
+        "pesi_base": dict(BETA_WEIGHTS),
+        "visione_affidabilita": round(vision_reliability(result), 3),
         "cross_feature": {k: round(v, 3) for k, v in cross.items()},
         "bm25_grezzo": round(bm25_raw, 3),
         "coseno_embedding": round(emb, 3),

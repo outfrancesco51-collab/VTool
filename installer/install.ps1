@@ -32,4 +32,4 @@ if (($userPath -split ";") -notcontains $InstallDir) {
     $env:Path += ";$InstallDir"
     Write-Host "PATH utente aggiornato: $InstallDir (nuovi terminali)"
 }
-Write-Host "VTool 6.5.0.58 installato in $InstallDir"
+Write-Host "VTool 6.5.1.0 installato in $InstallDir"

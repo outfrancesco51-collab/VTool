@@ -32,7 +32,7 @@ function shell(root: HTMLElement, title: string): HTMLElement {
   const body = el("section", "", "page-body"); root.append(body); return body;
 }
 export function renderHome(root: HTMLElement): void {
-  const b = shell(root, "VTool 6.5.0.58");
+  const b = shell(root, "VTool 6.5.1.0");
   b.append(el("p", "Video finder AI, anime watch-party WebRTC, musica offline e strumenti all-in-one."));
   for (const p of PAGES.slice(1)) {
     const a = el("a", `${p.icon} ${p.title}`, "card") as HTMLAnchorElement;

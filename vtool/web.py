@@ -653,7 +653,6 @@ async function loadStats(){
    `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
  }catch(e){}
 }
-const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let lensData=null;
 $("#lightBtn").onclick=()=>{document.body.classList.toggle("light");
  localStorage.setItem("vtool-light",document.body.classList.contains("light")?"1":"");};
