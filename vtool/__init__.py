@@ -1,13 +1,44 @@
-"""VTool - ricerca video e immagini intelligente con AI.
+"""VTool — intelligent multi-site video/image search with dual-stack AI.
 
-Provider multi-sito (YouTube, Dailymotion, Internet Archive,
-Wikimedia Commons, SoundCloud), ranking stable/beta, agenti
-RL/DRL/PPO che imparano dai feedback, analisi visiva OpenCV +
-YOLOv5 (oggetti e presenza volti, nessun riconoscimento facciale),
-ricerca immagini con analisi pixel, download fino a 8K beta
-verificato con OpenCV, rilevamento avanzato parole chiave e
-ricerca approfondita multi-pass (query.py).
+Public surface (6.5.1.0)
+------------------------
+::
+
+    import vtool
+    from vtool import SearchEngine, list_vl_variants, MegaSearch
+    from vtool.models import VL_S, VL_M, VL_XL, TextSearchModel, VisionSearchModel
+
+Provider multi-site search, ensemble RL + ML + Deep RL (dual stack),
+vtool-vision-1 subject/scene ranking, VL-S/M/XL catalog, local HTTP API v3.
+Vision: objects, scene, face *presence* only — never facial recognition.
 """
 
-__version__ = "6.5.0.58"
-__all__ = ["__version__"]
+from vtool.version import __version__  # single source of truth
+
+__all__ = [
+    "__version__",
+    "SearchEngine",
+    "MegaSearch",
+    "list_vl_variants",
+    "get_vl_variant",
+]
+
+
+def __getattr__(name: str):
+    if name == "SearchEngine":
+        from vtool.search_engine import SearchEngine
+
+        return SearchEngine
+    if name == "MegaSearch":
+        from vtool.search_mega import MegaSearch
+
+        return MegaSearch
+    if name == "list_vl_variants":
+        from vtool.models import list_vl_variants
+
+        return list_vl_variants
+    if name == "get_vl_variant":
+        from vtool.models import get_vl_variant
+
+        return get_vl_variant
+    raise AttributeError(name)

@@ -24,18 +24,15 @@ PAGE = r"""<!DOCTYPE html>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{
- --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:rgba(255,255,255,.16);
- --glass:rgba(255,255,255,.045);--glass2:rgba(255,255,255,.09);
+ --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:#262626;
+ --glass:#111111;--glass2:#1a1a1a;
  --acc1:#fafafa;--acc2:#d4d4d4;--acc3:#737373;--ok:#fafafa;--bad:#a3a3a3;
- --radius:16px;--shadow:0 18px 50px rgba(0,0,0,.65)}
+ --radius:10px;--shadow:none}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);min-height:100vh;
  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
  overflow-x:hidden}
-.aurora{position:fixed;inset:0;z-index:-1;opacity:.5;
- background:radial-gradient(60% 45% at 50% 0%,rgba(255,255,255,.14),transparent 70%),
- repeating-linear-gradient(0deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px),
- repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px)}
+.aurora{display:none}
 @keyframes drift{from{transform:translate(-2%,-1%) rotate(0deg)}
  to{transform:translate(2%,2%) rotate(6deg)}}
 header{padding:3.2rem 1.2rem .6rem;text-align:center}
@@ -44,7 +41,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .sub{color:var(--mut);max-width:680px;margin:.7rem auto 0;line-height:1.55}
 .pills{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
 .pill{font-size:.78rem;color:var(--mut);border:1px solid var(--line);
- background:var(--glass);backdrop-filter:blur(12px);padding:.32rem .8rem;
+ background:var(--glass);padding:.32rem .8rem;
  border-radius:999px}
 .searchwrap{max-width:820px;margin:1.8rem auto 0;padding:0 1rem}
 .bar{display:flex;gap:.6rem;background:var(--glass);border:1px solid var(--line);
@@ -72,7 +69,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .controls.on{display:flex}
 .controls label{color:var(--mut);font-size:.85rem}
 select{background:var(--glass);color:var(--fg);border:1px solid var(--line);
- border-radius:999px;padding:.5rem .9rem;backdrop-filter:blur(12px);outline:none}
+ border-radius:999px;padding:.5rem .9rem;outline:none}
 select option{background:#171717}
 main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
 #status{color:var(--mut);text-align:center;min-height:1.5em;margin:1.2rem 0 0}
@@ -756,7 +753,20 @@ def _payload(results: list[VideoResult]) -> list[dict]:
 
 LAST_RESULTS=[]
 def make_handler(bandit, out_dir: str, use_vision: bool):
-    state = {"agent": bandit}
+    state = {"agent": bandit, "ensemble": None}
+
+    def ensemble():
+        """Advanced RL ensemble (bandit+DQN+PPO), built once lazily."""
+        if state["ensemble"] is None:
+            try:
+                from .rl_orchestrator import make_advanced_ensemble
+                state["ensemble"] = make_advanced_ensemble(
+                    profile=get_active_profile())
+            except Exception:
+                from .rl_orchestrator import AdvancedRLEnsemble
+                state["ensemble"] = AdvancedRLEnsemble(
+                    members={"bandit": refresh_agent()})
+        return state["ensemble"]
 
     def agent():
         return state["agent"]
@@ -778,11 +788,12 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; img-src 'self' https: data:; "
-                             "media-src 'self' https:; "
+                             "default-src 'self'; img-src 'self' https: data: blob:; "
+                             "media-src 'self' https: blob:; "
+                             "connect-src 'self' https: wss: ws:; "
                              "frame-src https://www.youtube-nocookie.com; "
-                             "style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'")
+                             "style-src 'self' 'unsafe-inline'; "
+                             "script-src 'self' 'unsafe-inline'")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -796,6 +807,31 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
             parsed = urlparse(self.path)
             if parsed.path == "/":
                 self._send(PAGE.encode(), "text/html; charset=utf-8")
+            elif parsed.path in ("/app", "/app/") or \
+                    parsed.path.startswith("/app/assets/") or \
+                    parsed.path in ("/app/icon.svg", "/app/icon.png",
+                                    "/icon.svg", "/icon.png"):
+                # Vue/Vite UI (frontend/dist-app, `npm run build:vue`).
+                from pathlib import Path as _P
+                root = (_P(__file__).resolve().parent.parent
+                        / "frontend" / "dist-app").resolve()
+                rel = ("index.html" if parsed.path in ("/app", "/app/")
+                       else parsed.path.lstrip("/").removeprefix("app/"))
+                target = (root / rel).resolve()
+                if root not in target.parents and target != root:
+                    self._json({"error": "not found"}, 404)
+                elif target.is_file():
+                    ctype = {".html": "text/html; charset=utf-8",
+                             ".js": "text/javascript; charset=utf-8",
+                             ".css": "text/css; charset=utf-8",
+                             ".svg": "image/svg+xml",
+                             ".png": "image/png"}.get(
+                                 target.suffix, "application/octet-stream")
+                    self._send(target.read_bytes(), ctype)
+                else:
+                    self._json({"error": "Vue UI not built: run "
+                                "npm --prefix frontend run build:vue"},
+                               404)
             elif parsed.path == "/icon.svg":
                 from pathlib import Path as _P
                 icon = _P(__file__).resolve().parent.parent / "assets" / "icon.svg"
@@ -834,10 +870,17 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                         from .vision import enrich_results
                         enrich_results(results, query=q)
                         results = rank(results, q, agent(), engine=s.scoring_engine)
-                    LAST_RESULTS.clear(); LAST_RESULTS.extend(_payload(results))
+                    from .advanced_search import (extended_search_plan,
+                                                  rerank_results)
+                    payload, rerank_meta = rerank_results(
+                        _payload(results), q)
+                    LAST_RESULTS.clear(); LAST_RESULTS.extend(payload)
                     self._json({"query": q, "deep": deep,
                                 "analysis": analysis.to_dict(),
-                                "results": _payload(results)})
+                                "search_plan": extended_search_plan(
+                                    q, providers=s.providers),
+                                "rerank": rerank_meta,
+                                "results": payload})
                 except Exception as exc:
                     self._json({"error": str(exc), "results": []}, 500)
             elif parsed.path == "/api/keywords":
@@ -849,6 +892,49 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                                      build_search_plan(analysis)]})
             elif parsed.path in ("/api/stats", "/api/rl"):
                 self._json(refresh_agent().stats())
+            elif parsed.path == "/api/rl/advanced":
+                self._json(ensemble().stats())
+            elif parsed.path == "/api/search/expanded":
+                from .provider_registry import search_expanded
+                params = parse_qs(parsed.query)
+                try:
+                    payload = search_expanded(
+                        params.get("q", [""])[0],
+                        pages=int(params.get("pages", [3])[0] or 3),
+                        per_page=int(params.get("per_page", [20])[0] or 20))
+                    LAST_RESULTS.clear()
+                    LAST_RESULTS.extend(payload["results"])
+                    self._json(payload)
+                except Exception as exc:
+                    self._json({"error": str(exc), "results": []}, 500)
+            elif parsed.path == "/api/providers/registry":
+                from .provider_registry import registry
+                self._json(registry())
+            elif parsed.path == "/api/features/catalog":
+                from .feature_catalog import catalog
+                self._json(catalog())
+            elif parsed.path == "/api/composite/info":
+                self._json({
+                    "crate": "rust/vtool-composite",
+                    "engine": "Rust 100% originale MIT, zero dipendenze core",
+                    "nodes": ["source", "effect", "transform3d", "blend",
+                              "mask", "output"],
+                    "effects": ["blur", "bloom", "glow", "chromatic",
+                                "vignette", "grade", "sharpen", "pixelate",
+                                "invert", "grayscale", "sepia", "posterize",
+                                "edge", "hue-rotate"],
+                    "timeline": "keyframe+easing su x/y/z/scale/rotation/"
+                                "rot_x/rot_y/opacity",
+                    "render": "PPM/PNG CPU testato; wgpu-ready, GPU reale planned",
+                    "profiles": ["windows", "linux", "raspberry", "vm",
+                                 "mini", "psp-lite (non testato su PSP)"],
+                    "license_note": "Venturi GPL-3.0 solo ispirazione "
+                                    "concettuale; nessun codice copiato."})
+            elif parsed.path == "/api/search/plan":
+                from .advanced_search import extended_search_plan
+                q = parse_qs(parsed.query).get("q", [""])[0]
+                self._json(extended_search_plan(
+                    q, providers=load_settings().providers))
             elif parsed.path == "/api/settings":
                 self._json(load_settings().to_dict())
             elif parsed.path == "/api/images":
@@ -863,6 +949,81 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                                 "results": [i.to_dict() for i in images]})
                 except Exception as exc:
                     self._json({"error": str(exc), "results": []}, 500)
+            elif parsed.path == "/api/settings/extended":
+                from .settings_schema import load_extended, search_schema
+                q = parse_qs(parsed.query).get("q", [""])[0]
+                self._json(search_schema(q) if q else load_extended())
+            elif parsed.path == "/api/hardware/profiles":
+                from .hardware_profiles import profiles_payload
+                params = parse_qs(parsed.query)
+                self._json(profiles_payload(
+                    float(params.get("params_b", [8])[0] or 8),
+                    int(params.get("context", [8192])[0] or 8192),
+                    params.get("format", ["gguf"])[0]))
+            elif parsed.path == "/api/models/local":
+                from .hardware_profiles import auto_tune
+                from .local_llm import DEFAULT_MODELS
+                profile = parse_qs(parsed.query).get(
+                    "profile", ["12gb-vram"])[0]
+                self._json({"models": [
+                    {**m, "tune": auto_tune(m["params_b"], profile,
+                                            vision=m["kind"] == "vision")}
+                    for m in DEFAULT_MODELS],
+                    "note": "Modelli scelti dall'utente, nessun "
+                            "download automatico."})
+            elif parsed.path == "/api/music/catalog":
+                from .music_reco import (MusicRecommender,
+                                         catalog_from_library)
+                from .music_player import LIBRARY
+                params = parse_qs(parsed.query)
+                q = params.get("q", [""])[0].lower()
+                lang = params.get("language", [""])[0]
+                reco = MusicRecommender()
+                library = catalog_from_library(
+                    [vars(t) for t in LIBRARY.tracks.values()])
+                catalog = library + reco.catalog
+                if q:
+                    catalog = [t for t in catalog if q in
+                               (t["title"] + " " + t["artist"] + " "
+                                + t["genre"]).lower()]
+                if lang:
+                    catalog = [t for t in catalog
+                               if t["language"] == lang]
+                self._json({"tracks": catalog[:240],
+                            "total": len(catalog),
+                            "library_count": len(library),
+                            "languages": sorted({t["language"]
+                                                 for t in reco.catalog}),
+                            "schema_note": "Metadati soltanto per il "
+                            "catalogo seed; audio solo da libreria "
+                            "utente/diritti."})
+            elif parsed.path == "/api/music/library":
+                from .music_player import LIBRARY
+                self._json({"tracks": [vars(t) for t in
+                                       LIBRARY.tracks.values()],
+                            "state": LIBRARY.state(),
+                            "playlists": LIBRARY.playlists})
+            elif parsed.path == "/api/music/file":
+                from pathlib import Path as _P
+                from .music_player import LIBRARY
+                track_id = parse_qs(parsed.query).get("id", [""])[0]
+                track = LIBRARY.tracks.get(track_id)
+                target = _P(track.path).expanduser() if track else None
+                if target and target.is_file():
+                    ctype = {".mp3": "audio/mpeg", ".flac": "audio/flac",
+                             ".wav": "audio/wav", ".ogg": "audio/ogg",
+                             ".m4a": "audio/mp4", ".opus": "audio/opus",
+                             ".aac": "audio/aac"}.get(
+                                 target.suffix.lower(),
+                                 "application/octet-stream")
+                    self._send(target.read_bytes(), ctype)
+                else:
+                    self._json({"error": "brano non in libreria locale"},
+                               404)
+            elif parsed.path == "/api/party/state":
+                from .party_codes import PARTIES
+                self._json(PARTIES.get(
+                    parse_qs(parsed.query).get("code", [""])[0]))
             elif parsed.path == "/api/profiles":
                 self._json({"active": get_active_profile(),
                             "profiles": list_profiles()})
@@ -905,6 +1066,119 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                 self._json(convert_subtitles(data.get("text", ""),
                            data.get("format", "vtt"),
                            int(data.get("shift_ms") or 0)))
+            elif self.path == "/api/settings/extended":
+                from .settings_schema import save_extended
+                self._json(save_extended(data.get("values") or data))
+            elif self.path == "/api/chatbot/intent":
+                from .chat_torch import predict_intent
+                self._json(predict_intent(str(data.get("text", ""))))
+            elif self.path == "/api/chatbot":
+                from .local_llm import LocalLLMConfig, chat
+                cfg = LocalLLMConfig.from_payload(data.get("config"))
+                messages = data.get("messages") or [
+                    {"role": "user", "content": data.get("message", "")}]
+                # Music help intent: photo/text song identification.
+                last = str(messages[-1].get("content") or "") \
+                    if messages else ""
+                if data.get("identify") or any(k in last.lower() for k in
+                        ("che brano", "che canzone", "trova il brano",
+                         "non riesco ad ascoltare", "identify song")):
+                    from .music_identify import identify_song
+                    found = identify_song(
+                        image_b64=data.get("image_b64", ""),
+                        text=data.get("ocr_text", ""),
+                        description=last)
+                    lines = [found["verdict"]]
+                    for c in found["candidates"][:5]:
+                        lines.append(
+                            f"- {c['artist']} — {c['title']} "
+                            f"({c['genre']}, {c['language'].upper()}, "
+                            f"match {c['match_score']:.0%})"
+                            + (" [in libreria: puoi ascoltarlo offline]"
+                               if c["in_library"] else ""))
+                    if found["lens_note"]:
+                        lines.append(found["lens_note"])
+                    self._json({"ok": True, "answer": "\n".join(lines),
+                                "source": "music-identify",
+                                "identify": found, "citations": []})
+                else:
+                    self._json(chat(messages, config=cfg,
+                                    rag_results=LAST_RESULTS,
+                                    system=data.get("system") or
+                                    "Sei VTool AI, assistente locale "
+                                    "italiano, conciso e onesto. Aiuti "
+                                    "anche a trovare brani da foto/"
+                                    "descrizione."))
+            elif self.path == "/api/chatbot/video-plan":
+                from .local_llm import plan_video_chunks
+                self._json(plan_video_chunks(
+                    float(data.get("duration_s") or 0),
+                    profile=str(data.get("profile") or "12gb-vram")))
+            elif self.path == "/api/party/create":
+                from .party_codes import PARTIES
+                self._json(PARTIES.create(data.get("host") or "Host",
+                                          data.get("title") or ""))
+            elif self.path == "/api/party/join":
+                from .party_codes import PARTIES
+                self._json(PARTIES.join(data.get("code") or "",
+                                        data.get("nickname") or "Guest"))
+            elif self.path == "/api/party/chat":
+                from .party_codes import PARTIES
+                self._json(PARTIES.chat(data.get("code") or "",
+                                        data.get("nickname") or "Guest",
+                                        data.get("text") or ""))
+            elif self.path == "/api/party/control":
+                from .party_codes import PARTIES
+                self._json(PARTIES.control(
+                    data.get("code") or "", data.get("action") or "",
+                    float(data.get("position_s") or 0)))
+            elif self.path == "/api/music/recommend":
+                from .music_reco import MusicRecommender
+                self._json(MusicRecommender().recommend(
+                    liked_ids=data.get("liked_ids") or [],
+                    disliked_ids=data.get("disliked_ids") or [],
+                    language=data.get("language") or None,
+                    genre=data.get("genre") or None,
+                    limit=int(data.get("limit") or 20)))
+            elif self.path == "/api/music/feedback":
+                from .music_reco import MusicRecommender
+                self._json(MusicRecommender().feedback(
+                    str(data.get("track_id") or ""),
+                    str(data.get("event") or "play")))
+            elif self.path == "/api/music/identify":
+                from .music_identify import identify_song
+                self._json(identify_song(
+                    image_b64=data.get("image_b64", ""),
+                    text=data.get("text", ""),
+                    description=data.get("description", "")))
+            elif self.path == "/api/music/cache":
+                from pathlib import Path as _P
+                from .music_player import LIBRARY
+                from .settings_schema import load_extended, save_extended
+                cache_dir = str(data.get("cache_dir") or
+                                load_extended()["values"].get(
+                                    "music_cache_dir")
+                                or "~/Documents/VTool/media")
+                target = _P(cache_dir).expanduser()
+                created = False
+                if data.get("create"):
+                    target.mkdir(parents=True, exist_ok=True)
+                    created = True
+                save_extended({"music_cache_dir": cache_dir})
+                imported = LIBRARY.import_dirs([str(target)]) \
+                    if target.is_dir() else {"imported": 0}
+                self._json({"ok": True, "cache_dir": str(target),
+                            "exists": target.is_dir(), "created": created,
+                            "imported": imported.get("imported", 0),
+                            "library": len(LIBRARY.tracks),
+                            "note": "Cache offline solo per contenuti "
+                                    "con diritti/utente."})
+            elif self.path == "/api/music/scan":
+                from .music_player import LIBRARY
+                dirs = data.get("dirs") or []
+                if isinstance(dirs, str):
+                    dirs = [d.strip() for d in dirs.split(";") if d.strip()]
+                self._json(LIBRARY.import_dirs(dirs))
             elif self.path == "/api/settings":
                 self._json(update_settings(data).to_dict())
                 refresh_agent()
@@ -935,6 +1209,12 @@ def make_handler(bandit, out_dir: str, use_vision: bool):
                     self._json({"ok": True, **res})
                 except Exception as exc:
                     self._json({"ok": False, "error": str(exc)}, 500)
+            elif self.path == "/api/rl/feedback":
+                self._json(ensemble().feedback(
+                    data.get("features") or [],
+                    event=data.get("event") or "like",
+                    reward=data.get("reward"),
+                    state=data.get("state") or "web"))
             elif self.path == "/api/feedback":
                 state = data.get("state") or "web"
                 event = data.get("event") or (

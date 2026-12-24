@@ -1,37 +1,37 @@
+## 6.5.1.0
+- **Wave-3 (chat/musica/party/compositing/MCP)**: chatbot nero stile ChatGPT con allegati foto/video a chunk, Qwen locale utente via Ollama/Unsloth + auto-tune GGUF/AWQ per profili RAM/VRAM, router intenti PyTorch/NumPy; musica offline tipo Spotify (player/playlist/coda, FX WebAudio EQ/bass/reverb/8D, cache Documenti/VTool/media, raccomandazione embedding, catalogo schema 440 brani/11 lingue solo metadati, identifica-brano da foto/OCR); party PeerJS codice invito chat+voce + fallback LAN/relay; temi personalizzabili; **406 impostazioni** cercabili persistenti; ricerca espansa paginata parallela con match % spiegato (E2E: 203 risultati reali) e registro provider/extractor onesto (nessuna garanzia migliaia di siti); `core/vtool_dlp` wrapper yt-dlp; vision training presenza/scena 400-600 immagini (mai identità).
+- **Compositing Rust originale** `rust/vtool-composite` (MIT, zero dipendenze core, no_std-friendly): node graph, layer/timeline/keyframe/easing, maschere/blend, blur/bloom/glow/chromatic/grade, transform 3D+camera, strumenti immagine, render PPM/PNG, profili Windows/Linux/Raspberry/VM/mini/PSP-lite (PSP non testata), backend CPU testato + design wgpu-ready (GPU reale planned). Venturi (GPL-3.0) solo ispirazione concettuale, nessun codice copiato. UI Vue Compositing con timeline/nodi.
+- **CLI Rust ufficiale** estesa: search-expanded/download (rights-confirmed)/music/party-create/composite/ai/settings/providers/features/mcp-info. **MCP server** stdio 10 tool + config Claude/Claude Code/Codex/Gemini (`docs/mcp/`). **Logo ufficiale** SVG + generatore PNG/ICO. Catalogo 460 voci con stato onesto (`docs/FEATURE_CATALOG.md`), QA gate `docs/QA_6.5.1.md`.
+- **Vue 3 + Vite UI** (`frontend/src-vue/`, built to `frontend/dist-app/`, served at `/app`; classic UI stays at `/`): modern dark glass UI wired to the real API — search plan/fan-out panel, MMR rerank metadata, score breakdowns, AI·RL dashboard (Hedge weights, disagreement, UCB, replay), images, settings.
+- **Extended search** (`advanced_search.extended_search_plan`/`rerank_results`): weighted query variants, intent-aware provider fan-out budget, canonical+fuzzy dedup, MMR diversity rerank with soft provider cap; `/api/search` returns `search_plan`+`rerank`, new `GET /api/search/plan`, CLI `search-plan` upgraded.
+- **Advanced RL ensemble** (`vtool/rl_orchestrator.py`): Bandit+DQN+PPO under Hedge multiplicative weights, probit disagreement shrink, UCB exploration, prioritised replay; `GET /api/rl/advanced`, `POST /api/rl/feedback`.
+- **README redesigned**: badges (shields.io), brand icons (simple-icons CDN), architecture diagram, API table; badge header added to all 9 translations.
+- **Dynamic vision weight** (beta scoring): analysed thumbnails up to 0.12 by confidence/detections, unanalysed 0 with renormalisation; breakdown exposes `pesi`/`pesi_base`/`visione_affidabilita`.
+- **A/B logging** (`vtool/ab_logging.py`): stable-vs-beta JSONL locally, query hashed only, win-rate/reward aggregation for weight calibration.
+- **Single version source** `vtool/version.py`; installer/frontend aligned, drift test. Branch updated over main (hotfix `const esc` included).
+- **README from scratch x10 languages**: en/de/it/fr/es/ar/hi/pt/ja/zh with selector and honest limits.
+- **vtool-VL-S / M / XL** — three ML+Vision catalog variants (edge → workstation). Huge weights are catalog metadata only; **never auto-downloaded** (`VTOOL_VL_*_WEIGHTS`). Docs: `docs/VL_VARIANTS.md`.
+- **Separate text + vision towers** — `TextSearchModel` (name/entity/intent, multi-pass queries) and `VisionSearchModel` (subject/scene photo pipeline) in `vtool/models/`.
+- **Mega search** — `search_mega.py` + `search_engine.py`: search-by-name and search-by-photo/hybrid, provider registry extensible toward large site meshes, dual-stack rank fusion. Docs: `docs/MEGA_SEARCH.md`.
+- **Dual-stack ranking**: ML ranker + Deep RL *alongside* full ensemble RL (not a replacement).
+- **vtool-vision-1**: subject/scene/object reverse search, up to **200 matches**. No facial recognition / person identification.
+- **TypeScript modules**: vision-client, dual-stack-client, webrtc-party.
+- **CI / RPi porting**: `build-rpi` arm64 source bundle + `pi.env.example` + `docs/RPI_PORTING.md`; standalone C++ job; multi-OS tests; release tag `v6.5.1.0`.
+- **Native standalone**: CMake `BUILD_STANDALONE` + Dear ImGui shell.
+- **Icon**: clean geometric SVG.
+- Docs: VL_VARIANTS, MEGA_SEARCH, RPI_PORTING, VTOOL_VISION_1, DUAL_STACK_RL_ML, ROADMAP_6.5.1.
+
 ## 6.5.0.61
-- **Deep Reinforcement Learning** system expanded (hybrid tabular RL + DQN/DRL + PPO under meta-controller, stronger reward shaping and calibration).
-- **Site rewrite from zero**: web UI / backend paths that were broken have been rewritten and rebuilt from scratch.
-- **Lens improved ~80%**: reverse search now studies the full subject / scene (person + foreground object, composition, context) for faster and more accurate source matching — not facial recognition / person identification.
-- Reverse-search behaviour inspired by public reverse-image workflows (e.g. multi-source ranking like sherlocksearch.com style pipelines) while remaining local-first and privacy-preserving: objects, scene, visible text and presence only; no face ID.
-- **build.yaml**: Raspberry Pi (arm64 / aarch64) support added in the new CI builds.
-- **Standalone C++ app** arrives: native core with modern UI (Dear ImGui or equivalent modern toolkit), intended as true standalone binary.
-- **Chat / Anime Party** ported with WebRTC (screen share, video previews improved).
-- **Electron** remains standalone and gains the same WebRTC party / screen-sharing path.
-- **Hub All-in-one** continues to land with more advanced Game Asset tools and local code-generation helpers.
-- Video preview pipeline polished.
+- Deep RL expanded; site rewrite; Lens subject-aware (~+80%); RPi notes; C++/WebRTC party; Hub expansion.
 
 ## 6.5.0.58
-- Build fix: Pillow in requirements + CI build deps (make_icon.py importava PIL), AppId Inno Setup GUID valido (prima conteneva `VTOOL65057`), PyInstaller via `installer/VTool.spec` (hidden-import espliciti, niente `--collect-submodules`, icona generata prima della build, UPX off).
-- CI: job Electron (Node 20, frontend typecheck/build, electron-builder `--dir`, ZIP Windows/Linux in release).
-- Bootstrap senza Python (`bootstrap/bootstrap.bat|.ps1|.sh`): venv temporaneo se Python ≥ 3.11 presente, embeddable ufficiale python.org verificato su Windows altrimenti; conferma prima di ogni download (`--yes` per saltarla), pulizia automatica.
-- TypeScript multi-page UI + party/music clients; Electron Anime Party window/menu.
-- C++ extra header: RMS/peak/ZCR, frame diff, palette k-means, RRF, EMA + tests.
-- Installer adds install dir (default C:\\VTool) to PATH (Inno registry + PowerShell user PATH).
-- CI fix: PyInstaller asset copied not moved, so Inno Setup finds dist/VTool.exe.
+- Installer PATH, Electron CI, bootstrap, TypeScript multi-page, C++ extras.
 
 ## 6.5.0.57
-- Windows installer (Inno Setup) default C:\VTool, selectable path, shortcuts, uninstaller; PowerShell fallback.
-
-# Changelog
+- Windows Inno Setup installer.
 
 ## 6.5.0
-- All-in-one hub: game tools, local codegen, hardware planner (6GB VRAM), agent loop, advanced federated search, animation studio (OpenToonz/CSP/Procreate/Photoshop palettes, frame palette, RL colour finder yes/no/almost, xsheet/bundles).
+- All-in-one hub, animation studio, hardware planner, agent loop.
 
-# Changelog
-## 0.5.2
-ML PyTorch ranker, RAG chatbot, Openverse/Europeana, keyword boost,
-Qwen3-VL abliterated catalog + local server frame search, PyInstaller
-launcher fix.
-
-## 6.5 TTS/API/QA
-- TTS, API v2/v1, Strata/OpenCode, QA
+## 0.5.2 / TTS-API-QA
+- ML ranker, RAG, providers, Qwen vision catalog, TTS/API/QA.

@@ -14,7 +14,7 @@ from vtool.hardware import HardwareProfile, catalog_for, plan_model
 
 class TestV65(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "6.5.0.58")
+        self.assertEqual(__version__, "6.5.1.0")
 
     def test_hardware_6gb(self):
         plan = plan_model(8.0, HardwareProfile(vram_gb=6, ram_gb=16))
@@ -73,6 +73,13 @@ class TestV65(unittest.TestCase):
         plan = search_plan("lyon among us gameplay")
         self.assertEqual(plan["intent"], "game")
         self.assertTrue(plan["providers"])
+
+    def test_vision_legacy_still_exported(self):
+        from vtool import vision
+        for name in ("analyze_thumbnail", "query_relevance", "_nms",
+                     "describe_scene", "available"):
+            self.assertTrue(hasattr(vision, name), name)
+        self.assertTrue(hasattr(vision, "VToolVision1"))
 
 
 if __name__ == "__main__":

@@ -1,159 +1,197 @@
-# VTool
+<div align="center">
 
-<p align="center"><img src="assets/icon.svg" width="128" alt="VTool icon — hand-drawn wrench V"></p>
+<img src="assets/icon.svg" width="96" alt="VTool logo" />
 
-**VTool is an advanced open-source AI video finder and downloader.** Type a person, a channel, keywords, an image, a frame, or an MP4: VTool searches many sites at once, understands the query, ranks results with reinforcement learning that learns your taste, analyzes frames locally, and downloads what you have the rights to.
+# VTool 6.5.1.0
 
-![Python](https://img.shields.io/badge/Python-3.11+-black)
-![AI](https://img.shields.io/badge/AI-Deep%20RL%20%2B%20DRL%20%2B%20PPO%20%2B%20Qwen-black)
-![UI](https://img.shields.io/badge/UI-Black%20%26%20White%20%2B%20Dear%20ImGui-black)
-![License](https://img.shields.io/badge/License-MIT-black)
-![RPi](https://img.shields.io/badge/Raspberry%20Pi-arm64-black)
+### 🔎 Search everywhere. 🧠 Understand why it wins. 🎛️ Teach it your taste.
 
-> **Legal note:** download only content you own or that is freely licensed, respecting each site's Terms of Service and copyright. VTool is a generic tool, like a browser. Vision features detect objects, scene and face *presence* only — **never facial recognition or person identification**.
+**Intelligent multi-site video & image search, explainable ranking and download —
+local-first, privacy-respecting, with a modern Vue/Vite UI and an RL ensemble
+(Bandit + DQN + PPO) that learns from your feedback.**
 
-## What's new in v6.5.0.61 — Deep RL, subject-aware Lens, RPi, C++ standalone, WebRTC party
+[![CI](https://github.com/outfrancesco51-collab/VTool/actions/workflows/build.yaml/badge.svg?branch=v6.5.1.0)](https://github.com/outfrancesco51-collab/VTool/actions/workflows/build.yaml)
+[![Version](https://img.shields.io/badge/version-6.5.1.0-171717?style=flat-square)](vtool/version.py)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-171717?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+[![Vue](https://img.shields.io/badge/Vue-3-171717?style=flat-square&logo=vuedotjs&logoColor=white)](frontend/src-vue)
+[![Vite](https://img.shields.io/badge/Vite-6-171717?style=flat-square&logo=vite&logoColor=white)](frontend/vite.config.ts)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-171717?style=flat-square&logo=typescript&logoColor=white)](frontend/src)
+[![License: MIT](https://img.shields.io/badge/License-MIT-171717?style=flat-square)](LICENSE)
+[![Local-first](https://img.shields.io/badge/local--first-no%20cloud%20account-171717?style=flat-square)](#-privacy--honest-limits)
 
-- **Deep Reinforcement Learning** system expanded (hybrid tabular RL + DQN/DRL + PPO under meta-controller).
-- **Site rewritten from zero**: broken web paths fixed and rebuilt from scratch.
-- **Lens ~+80%**: reverse search now studies the full **subject / scene** (person + foreground object, composition, context) for faster, more accurate source matching. Example: a person standing in front of a specific object → the pipeline ranks candidates that match both subject and context. Still objects/scene/visible text + presence only — **no face ID**.
-- Reverse-search ranking style inspired by multi-source public reverse-image pipelines (similar spirit to tools like [sherlocksearch.com](https://www.sherlocksearch.com/) style workflows), kept local-first and privacy-preserving.
-- **build.yaml**: Raspberry Pi (arm64 / aarch64) support in the new CI builds.
-- **Standalone C++ app**: native core with modern UI (Dear ImGui or equivalent modern toolkit).
-- **Chat / Anime Party** with WebRTC (screen share, improved video previews).
-- **Electron** stays fully standalone and gains the same WebRTC party / screen-sharing path.
-- **Hub All-in-one** continues to land with more advanced Game Asset tools and local code-generation helpers.
-- Video preview pipeline polished.
+**Languages:** [English](README.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Português](README.pt.md) · [日本語](README.ja.md) · [中文](README.zh.md)
 
-Download the latest release assets from the Releases page (Windows Setup, Windows/Linux binaries, source zip). Raspberry Pi builds appear when the new workflow completes.
+<img src="https://cdn.simpleicons.org/python/3776AB" width="28" alt="Python" />&nbsp;
+<img src="https://cdn.simpleicons.org/vuedotjs/4FC08D" width="28" alt="Vue" />&nbsp;
+<img src="https://cdn.simpleicons.org/vite/646CFF" width="28" alt="Vite" />&nbsp;
+<img src="https://cdn.simpleicons.org/typescript/3178C6" width="28" alt="TypeScript" />&nbsp;
+<img src="https://cdn.simpleicons.org/youtube/FF0000" width="28" alt="YouTube" />&nbsp;
+<img src="https://cdn.simpleicons.org/dailymotion/0A0A0A" width="28" alt="Dailymotion" />&nbsp;
+<img src="https://cdn.simpleicons.org/soundcloud/FF5500" width="28" alt="SoundCloud" />&nbsp;
+<img src="https://cdn.simpleicons.org/internetarchive/666666" width="28" alt="Internet Archive" />&nbsp;
+<img src="https://cdn.simpleicons.org/wikimediacommons/006699" width="28" alt="Wikimedia Commons" />&nbsp;
+<img src="https://cdn.simpleicons.org/opencv/5C3EE8" width="28" alt="OpenCV" />&nbsp;
+<img src="https://cdn.simpleicons.org/pytorch/EE4C2C" width="28" alt="PyTorch" />&nbsp;
+<img src="https://cdn.simpleicons.org/rust/DEA584" width="28" alt="Rust" />&nbsp;
+<img src="https://cdn.simpleicons.org/electron/47848F" width="28" alt="Electron" />
 
-**No Python?** From a repo/ZIP copy, `bootstrap\bootstrap.bat --yes` (Windows) or `./bootstrap/bootstrap.sh --yes` (Linux/macOS) runs VTool from a temporary environment: it reuses Python ≥ 3.11 if present, otherwise on Windows it downloads the official python.org embeddable package — never silently: it shows URLs/checksums and asks first (`--yes` skips). See `bootstrap/README.md`.
+</div>
 
-## Previous highlight — v6.5.0.58
+---
 
-TypeScript multi-page UI, C++ extra (audio features, palette k-means, RRF), PATH installer (`VTool-Setup-6.5.0.58.exe`), Electron party window.
+## ✨ What is VTool?
 
-## v6.5.0 — all-in-one
+Type one query. VTool builds an **explainable search plan** (weighted query
+variants + per-provider budget), fans out to several public sources at once,
+fuses the rankings, removes duplicates, re-ranks for diversity, and shows you
+**exactly why each result scored what it scored**. Your 👍 / 👎 / ★ / download
+feedback trains an ensemble of reinforcement-learning agents, so tomorrow's
+ranking fits *your* taste — all locally, no account, no cloud profile.
 
-- **All-in-one hub** (`vtool/all_in_one.py`, `python -m vtool allinone tools`):
-  game tools (asset manifest + duplicates, palette, FPS/frame-time math,
-  mod scan, save-backup plan) plus **local code generation**
-  (`python -m vtool codegen "..."`) through the Unsloth/Qwen service.
-  Generated code is never executed automatically.
-- **Hardware planner** (`vtool/hardware.py`, `python -m vtool hardware
-  --vram 6 --ram 16`): squeezes SSD/CPU/GPU/RAM — quantisation choice,
-  GPU layer offload, KV-cache sizing, MoE CPU-offload tips and honest
-  token/sec estimates for **6-8 GB VRAM**. Verified catalog includes
-  Qwen3-8B/4B and Qwen3-Coder-30B-A3B GGUF (MoE offload on small GPUs);
-  any newer/custom model id works via `VTOOL_MODEL` — nothing downloads
-  automatically.
-- **Agent loop** (`vtool/agent_loop.py`, `python -m vtool agent-loop
-  "..."`): plan -> act -> observe -> reflect with step/time/token
-  budgets and repeat detection; only allow-listed safe tools run,
-  downloads/execution are proposed for approval.
-- **Advanced search** (`vtool/advanced_search.py`, `python -m vtool
-  search-plan "..."`): intent routing (video/image/audio/code/game/
-  frame), provider fan-out weights, exact/intitle variants, negative
-  terms, reciprocal-rank fusion with canonical-URL dedup.
-- **Animation studio** (`vtool/animation.py`, `python -m vtool anim ...`,
-  docs/ANIMATION.md): OpenToonz / Clip Studio Paint / Procreate /
-  Photoshop palette interchange (.aco/.ase/.gpl/.swatches), palette
-  extraction from a frame (k-means++), hand-drawn non-generative
-  assist (stroke stabiliser, perspective guides, onion skin, xsheet
-  timing, project bundles) and an **RL colour finder**: ask for a
-  desaturated blue or a faded vivid red, answer yes/no/almost, and a
-  bandit+Q-learning policy over HSV nudges learns your taste with
-  mathematical scores (Gaussian HSV terms + DeltaE).
-- Cleanup pass: stale caches removed, version unified at 6.5.0.
+| | Feature | How it works |
+|---|---|---|
+| 🌐 | **Federated multi-site search** | YouTube, Dailymotion, Internet Archive, Wikimedia Commons, SoundCloud, PeerTube, NASA, LOC, Openverse, Europeana via public APIs / yt-dlp |
+| 🧭 | **Weighted query expansion** | Exact → phrase → `intitle:` → synonym/translation expansions (IT↔EN) → intent suffix, each with a weight; negatives for game intent (`-reaction -shorts`) |
+| 🎯 | **Provider fan-out budget** | Intent-aware weights allocate a result budget per provider (largest-remainder rounding) — see the plan live in the UI |
+| 🧮 | **Explainable ranking** | BM25 + hashing embeddings + cross-features + sigmoid calibration + UCB exploration; every score ships a breakdown |
+| 🔀 | **RRF fusion + MMR rerank** | Reciprocal-rank fusion across passes/providers, canonical-URL + fuzzy-title dedup, Maximal Marginal Relevance diversity, soft provider cap |
+| 🧠 | **Advanced RL ensemble** | Contextual bandit + DQN (replay, target net) + PPO, combined by **Hedge multiplicative weights**, probit disagreement shrink, UCB bonus, prioritised replay |
+| 👁️ | **Vision signal** | OpenCV/YOLO-style thumbnail analysis: generic objects & scene context, dynamic weight up to 0.12 when analysed — **never identity** |
+| 🖼️ | **Images & reverse search** | Free-image search (Commons/Openverse), lens-style subject search, frame search |
+| ⬇️ | **Download** | Media you have the rights to, up to *verified* 8K beta where the source really provides it |
+| 🖥️ | **Every surface** | Vue/Vite web UI (`/app`), classic UI (`/`), CLI, local HTTP API, TypeScript client, Electron shell, Rust CLI, Windows installer |
 
-## What's new in v0.5.0
+## 🎬🎵🎉 6.5.1.0 wave-3: chat, music, party, compositing, MCP
 
-- **Smarter reinforcement learning** — ensemble RL with Thompson sampling, UCB exploration, reward shaping, meta-learning rate adaptation, calibration (Brier/ECE), regret tracking and explainable scores (`vtool/ensemble_rl.py`), plus a **hybrid agent** running tabular RL, DQN (DRL) and PPO together under a meta-controller (`vtool/hybrid_agent.py`).
-- **Multi-site search, expanded** — YouTube, SoundCloud, Dailymotion, Internet Archive, Wikimedia Commons, PeerTube, Library of Congress and NASA, with deep multi-pass query understanding: synonyms IT/EN, entities, intents, typo correction and reciprocal-rank fusion.
-- **Local Qwen via Unsloth** — `vtool/unsloth_module_service.py` talks to configurable Qwen models (default `Qwen/Qwen3-8B`) with optional Unsloth, 4/8-bit quantization, KV-cache and batch planning for **8 GB VRAM / 16 GB RAM**, compressed SSD cache, honest token/sec estimates, extractive fallback. No automatic downloads, ever.
-- **Qwen Image & Audio** — catalog and planners for `Qwen/Qwen-Image-2.1` (+ Turbo), `Qwen2-Audio-7B-Instruct`, `Qwen3-Omni-30B-A3B`, `Qwen2.5-Omni`, Qwen3-TTS/ASR, LoRA fine-tuning preparation (`vtool/qwen_multimodal.py`). Qwen-Image-2.1 weights use the Qwen Research License (non-commercial).
-- **Lens + chatbot UI** — upload an image or MP4 in the black-and-white web UI: objects, scene, colors, text, frame-by-frame video study, reverse search for likely source/author with honest confidence, chat about the findings.
-- **Frame search & enhancement** — find a video from one frame; small/degraded frames are enhanced at runtime (upscale, denoise, sharpen, contrast) with before/after metrics. Enhancement cannot invent detail that was never there.
-- **Native C++ core + TypeScript client** — perceptual hashing and fast ranking in C++20 (`native/`, Python fallback) and a typed API client (`frontend/`).
-- **Responsive light mode** — phone and low-RAM friendly.
-- **Executables** — CI builds Windows `.exe` and Linux binaries with PyInstaller for automatic releases.
+| | Feature | How it works |
+|---|---|---|
+| 🚀 | **Expanded search** | Parallel pagination (variants × pages), dedup, MMR rerank, **explained match %** per result — E2E verified: 203 real results. Coverage = public APIs + installed yt-dlp extractors; **no "thousands of sites guaranteed"** |
+| 💬 | **Local AI chat** | ChatGPT-style black UI, no login, `+` attach image/video (chunked frames), user-chosen Qwen via Ollama/Unsloth/llama.cpp, GGUF/AWQ auto-tune profiles (8GB RAM/6GB VRAM, 12GB VRAM, 16GB RAM…), PyTorch intent router (NumPy fallback) |
+| 🎵 | **Music** | Spotify-style offline player (your library, `Documents/VTool/media` cache), playlists/queue, WebAudio EQ10/bass/reverb/8D, metadata-embedding recommender, 440-track schema catalog in 11 languages (metadata only), song ID from photo/OCR/text |
+| 🎉 | **Party** | Invite code, PeerJS WebRTC chat+voice, public signaling + LAN PeerServer fallback, backend chat relay — no Docker |
+| 🎬 | **Compositing (Rust)** | Original MIT crate `rust/vtool-composite`: node graph, layers, timeline, keyframes/easing, masks, blend, blur/bloom/glow/chromatic/grade, 3D transform+camera, image tools (brush/eraser/clone/fill/selection), PPM/PNG render, CPU tested + wgpu-ready design. Inspired by modern NLE concepts (Venturi is GPL-3.0: **no code copied**) |
+| 🦀 | **Rust CLI** | `vtool-cli search-expanded / download --rights-confirmed / music / party-create / composite / ai / settings / providers / features` — Windows CMD & Linux |
+| 🔌 | **MCP server** | `python -m vtool.mcp_server`, 10 tools, ready configs for Claude Desktop, Claude Code, Codex, Gemini in `docs/mcp/` |
+| ⚙️ | **406 settings + themes** | Searchable grouped settings UI (slider/toggle/select/color), 8 theme presets + custom colors, persistent validated backend |
+| 🎨 | **Official logo** | `assets/icon.svg` + `scripts/make_logo.py` → PNG/ICO multi-size for the Windows installer |
+| 📋 | **Feature catalog** | [docs/FEATURE_CATALOG.md](docs/FEATURE_CATALOG.md): 460 entries with honest status (`implemented`/`config`/`planned`) |
+| 🖥️ | **Platform profiles** | Windows, Linux, Raspberry, VM, mini, PSP-lite (no_std-friendly core, **not tested on real PSP**) |
 
-## Quick start
 
+## 🚀 Quick start
+
+### Windows installer
+Run `VTool-Setup-6.5.1.0.exe` from Releases — installs to `C:\VTool` by default
+and registers PATH, so `vtool` works in any terminal.
+
+### From source (Python 3.11+)
 ```bash
 pip install -r requirements.txt
-python -m vtool search "Lyon among us" --explain-query
-python -m vtool web            # black-and-white UI on http://127.0.0.1:8765
-python -m vtool frame frame.jpg
-python -m vtool lens analyze photo.jpg
-python -m vtool llm plan
-python -m vtool qwen catalog
+python -m vtool --help
+python -m vtool search "gattini divertenti"   # CLI search
 ```
 
-Optional extras (lazy, nothing downloads automatically): `opencv-python`, `numpy`, `torch`, `unsloth`, `diffusers`, `transformers`, `pytesseract`.
-
-## Architecture
-
-```
-query ─► providers.py ─► core.py ─► scoring.py ─► ensemble_rl / hybrid Deep RL (RL+DQN+PPO)
-image/MP4 ─► enhance.py ─► lens.py (subject/scene-aware) / video_analysis.py ─► frame_search.py
-local LLM ─► unsloth_module_service.py (Qwen, SSD cache, 8GB planner)
-multimodal ─► qwen_multimodal.py · native/ C++20 (+ Dear ImGui standalone) · frontend/ TypeScript · web.py B/W UI · WebRTC party
-```
-
-## Honest limits
-
-- Local models are optional and user-configured; fallbacks say so.
-- Token/sec figures are estimates, not measurements.
-- Reverse-search confidence is calibrated, never 100%.
-- Speculative decoding is planned, not active without a draft model.
-- Vision: objects, scene, presence — **never facial recognition or person identification**.
-
-## License
-
-MIT. Model weights keep their own licenses.
-
-## Vision model abliterated (frame / photo reverse search)
-
-Recommended for 8 GB VRAM: **Qwen3-VL-8B-Instruct-abliterated-v2 GGUF
-Q4_K_M** (`mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF`,
-~5.0 GB file, ~6.7 GB at 8K context; Q5_K_M ~7.6 GB is tighter).
-Run it locally yourself (VTool never auto-downloads models):
+### 🖥️ Vue/Vite UI (the modern one)
+The built UI is committed in `frontend/dist-app/` and served by the Python
+backend — just start VTool's web server and open **`/app`**:
 
 ```bash
-llama-server -hf mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF:Q4_K_M -c 8192 --host 127.0.0.1 --port 8080
-export VTOOL_VISION_SERVER=http://127.0.0.1:8080/v1
-export VTOOL_VISION_MODEL=mradermacher/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF
-python -m vtool vision-model --vram 8
-python -m vtool frame path/to/frame.png
+python -m vtool web            # then open http://127.0.0.1:8765/app
 ```
 
-The model describes objects/scene/visible text only — no facial
-recognition or person identification. Probable author comes only from
-candidate video metadata, with calibrated confidence (never 100%).
+Rebuild or develop it with hot-reload (API proxied to `:8765`):
 
-## ML ranker, RAG chat, more providers
+```bash
+npm --prefix frontend install
+npm --prefix frontend run build:vue   # production build -> frontend/dist-app
+npm --prefix frontend run dev         # Vite dev server on :5173
+```
 
-- Custom PyTorch ranker (`vtool/ml_ranker.py`): train from feedback
-  JSONL (`python -m vtool ml train feedback.jsonl`) to
-  `~/.vtool/ranker.pt`; without torch it falls back to a NumPy MLP.
-  Ranking preserves exact result links.
-- RAG chatbot (`vtool/rag_chat.py`): extractive TF-IDF retrieval over
-  search results/metadata + Lens analysis, answers with citations and
-  exact links, says so when there is no evidence.
-- Providers: Openverse Audio added by default; Europeana activates
-  with `VTOOL_EUROPEANA_KEY`. Keyword boost plan adds exact-phrase /
-  intitle / core-keyword variants.
-- Qwen3-VL vs Qwen2.5-VL: Qwen3-VL wins (256K context, long-video
-  timestamps, wider multilingual OCR, normalized grounding); 2.5-VL
-  abliterated stays as a mature fallback in the catalog.
+The UI talks to the **real local API** — search plan, fan-out, MMR rerank
+metadata, score breakdowns, RL ensemble weights/disagreement/replay, images,
+settings. No mock data path.
 
+## 🏗️ Architecture
 
-## Brand icon
+```mermaid
+flowchart LR
+    Q["🔎 Query"] --> P["🧭 Search plan<br/>weighted variants + fan-out budget"]
+    P --> F["🌐 Providers<br/>YouTube · Dailymotion · Archive<br/>Commons · SoundCloud · …"]
+    F --> R["🧮 Ranking<br/>BM25 · embeddings · cross-features<br/>stable + beta engines"]
+    R --> M["🔀 RRF fusion → dedup →<br/>MMR rerank + provider cap"]
+    M --> UI["🖥️ Vue/Vite UI /app<br/>breakdowns · plan · feedback"]
+    UI -- "👍 👎 ★ ⬇ feedback" --> RL["🧠 RL ensemble<br/>Bandit + DQN + PPO<br/>Hedge weights · UCB · PER replay"]
+    RL -- "bonus + exploration" --> R
+    UI -- "A/B stable-vs-beta" --> AB["📊 Local JSONL log<br/>query hashed only"]
+```
 
-Hand-drawn in code (no image generation): two open-ended wrenches leaning into a **V**, black & white, slightly uneven ink strokes — [`assets/icon.svg`](assets/icon.svg). Export PNG/ICO with `python tools/make_icon.py` (Pillow, deterministic hand jitter).
+## 🧠 The RL ensemble, honestly
 
+Three agents vote on every result's feature vector (text match, channel,
+popularity, duration, recency, vision signal):
 
-## TTS, API, Strata/OpenCode, QA
+- **Contextual bandit** — fast tabular learning per feature bucket.
+- **DQN** — MLP Q-network, experience replay, target network, ε-decay.
+- **PPO** — clipped-surrogate actor-critic for stable policy updates.
 
-Navigator-style Italian TTS, expanded local backend API (`/api/v2`, OpenAI-compatible `/v1`), configurable Strata/OpenCode integrations, computer/game tools and full offline QA (`python -m vtool qa`). See [docs/TTS_API_QA.md](docs/TTS_API_QA.md).
+`vtool/rl_orchestrator.py` combines them with **Hedge weights**
+`wᵢ ← wᵢ·exp(−η·lossᵢ)` (who predicted your feedback best weighs more),
+shrinks the bonus when members **disagree** (probit approximation), adds a
+**UCB exploration** term for under-visited buckets, and keeps a
+**prioritised replay** buffer so rare strong signals (download/block) are
+replayed more than weak clicks. Watch it live in the UI's **AI · RL** tab or
+`GET /api/rl/advanced`. Without NumPy, DQN/PPO degrade to the tabular
+fallback and say so — no silent fake "deep" claims.
+
+## 🔌 Local API (selection)
+
+| Endpoint | What |
+|---|---|
+| `GET /api/health` | version + TTS backend status |
+| `GET /api/search?q=&deep=1` | results + `search_plan` + `rerank` metadata + breakdowns |
+| `GET /api/search/plan?q=` | weighted variants + provider fan-out, without searching |
+| `GET /api/keywords?q=` | query analysis + multi-pass plan |
+| `GET /api/images?q=` | free-image search with ranking |
+| `GET /api/rl/advanced` | ensemble weights, disagreement, UCB, replay, member stats |
+| `POST /api/rl/feedback` | `{features, event}` → reward, new Hedge weights |
+| `POST /api/download` | download a result you have rights to |
+| `GET/POST /api/settings` | validated/clamped settings |
+| `GET /app` | Vue/Vite UI · `GET /` classic UI |
+
+## 🧪 Tests & CI
+
+```bash
+python -m unittest discover -s tests -q     # full Python suite
+npm --prefix frontend run build:vue         # Vue/Vite production build
+npm --prefix frontend run typecheck         # typed TS client
+```
+
+CI runs Python 3.11/3.12 on Ubuntu/Windows/macOS, the Rust CLI on three OSes,
+the TypeScript frontend, PyInstaller builds and an RPi source bundle.
+
+## 🔒 Privacy & honest limits
+
+- ⬇️ **Download only content you have the rights to**; respect each
+  platform's terms and copyright. VTool does not bypass DRM or paywalls.
+- 👁️ Vision detects generic objects, scene context and face *presence* only —
+  **no facial recognition, no person identification**, ever.
+- 🧮 Hashing embeddings are lexical, not semantic foundation models; beta
+  weights are hand-set priors until the local A/B log calibrates them.
+- 🎞️ 8K is beta and verified against the real stream; if a source offers
+  less, VTool says so instead of silently upscaling.
+- 🌐 Some providers depend on yt-dlp / public APIs and can break when sites
+  change; failures are reported per provider, not hidden.
+- 📊 A/B logging is a local JSONL file; the query is stored only as a hash
+  unless you explicitly opt in.
+
+## 📚 Docs
+
+[Architecture](docs/ARCHITECTURE.md) · [Mega search](docs/MEGA_SEARCH.md) ·
+[Dual-stack RL/ML](docs/DUAL_STACK_RL_ML.md) · [Vision](docs/VTOOL_VISION_1.md) ·
+[Vue UI + RL + search](docs/VUE_UI_RL_SEARCH.md) · [Roadmap 6.5.1](docs/ROADMAP_6.5.1.md) ·
+[Changelog](CHANGELOG.md)
+
+## 📄 License
+
+MIT — see [LICENSE](LICENSE). Version **6.5.1.0**, single source of truth:
+[`vtool/version.py`](vtool/version.py).

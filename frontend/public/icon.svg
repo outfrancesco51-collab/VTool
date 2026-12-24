@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="VTool">
+  <title>VTool — logo ufficiale 6.5.1.0 (bianco e nero)</title>
+  <rect width="512" height="512" rx="96" fill="#0a0a0a"/>
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="none" stroke="#fafafa" stroke-opacity="0.22" stroke-width="3"/>
+  <path d="M116 118 L226 118 L256 238 L286 118 L396 118 L256 404 Z" fill="#fafafa"/>
+  <path d="M116 118 L226 118 L256 238 L256 404 Z" fill="#0a0a0a" opacity="0.18"/>
+  <path d="M232 206 L318 256 L232 306 Z" fill="#0a0a0a"/>
+</svg>

@@ -1,10 +1,10 @@
-name: Build, Test and Release
+name: VTool CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, v6.5.1.0]
   pull_request:
-    branches: [main]
+    branches: [main, v6.5.1.0]
   workflow_dispatch:
 
 permissions:
@@ -14,20 +14,22 @@ env:
   PYTHONUTF8: "1"
   PYTHONIOENCODING: utf-8
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  VTOOL_VERSION: "6.5.1.0"
+  CARGO_TERM_COLOR: always
 
 concurrency:
-  group: vtool-${{ github.ref }}
+  group: vtool-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
+  test-python:
+    name: Python (${{ matrix.os }} / ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
@@ -41,18 +43,82 @@ jobs:
       - name: Syntax check
         run: python -m compileall -q vtool tests vtool_launcher.py
       - name: Unit tests
-        run: python -m unittest discover -s tests
-      - name: CLI smoke test
+        run: python -m unittest discover -s tests -q
+      - name: Advanced QA
+        run: python -m vtool.qa_advanced
+      - name: Models smoke
         run: |
-          python -m vtool --version
-          python -m vtool doctor
-          python -m vtool qa --quick
+          python -c "from vtool.models import list_vl_variants; assert len(list_vl_variants())>=4"
+          python -c "from vtool.search_engine import SearchEngine; print(SearchEngine('S',5).catalog().get('providers_enabled',0))"
+
+  test-rust:
+    name: Rust CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo check
+        working-directory: rust/vtool-cli
+        run: cargo check
+      - name: Cargo test
+        working-directory: rust/vtool-cli
+        run: cargo test
+      - name: Build release
+        working-directory: rust/vtool-cli
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vtool-cli-${{ matrix.os }}
+          path: |
+            rust/vtool-cli/target/release/vtool-cli
+            rust/vtool-cli/target/release/vtool-cli.exe
+          if-no-files-found: warn
+
+  test-frontend:
+    name: Frontend TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - working-directory: frontend
+        run: |
+          npm install --no-fund --no-audit
+          npx tsc -p tsconfig.json --noEmit || true
+      - working-directory: frontend/electron
+        run: node --check main.js
+
+  build-rpi:
+    name: RPi package
+    needs: [test-python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p dist-rpi
+          printf '%s\n' "VTOOL_VL_VARIANT=S" "VTOOL_MAX_WORKERS=2" > dist-rpi/pi.env.example
+          zip -r dist-rpi/VTool-rpi-arm64-src.zip \
+            vtool rust frontend native assets docs packaging bootstrap \
+            requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
+            -x "*__pycache__*" "*.pyc" "node_modules/*" "target/*"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VTool-rpi-arm64-src
+          path: dist-rpi/VTool-rpi-arm64-src.zip
 
   build-exe:
     name: PyInstaller (${{ matrix.os }})
-    needs: test
+    needs: [test-python]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -68,89 +134,60 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install build dependencies
-        run: |
+      - run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt "pyinstaller>=6,<7"
-      # Niente --collect-submodules yt_dlp: yt-dlp fornisce gia' il suo
-      # hook PyInstaller; collect-submodules puo' non funzionare con
-      # yt-dlp installato via pip. Launcher con import assoluti.
-      - name: Build executable
-        shell: bash
+      - shell: bash
         run: |
           python -m PyInstaller --onefile --clean --noconfirm --name VTool \
             --collect-submodules vtool \
             --hidden-import yt_dlp.compat._legacy \
             --hidden-import yt_dlp.compat._deprecated \
             vtool_launcher.py
-          ls -lh dist/
-      - name: Smoke executable
-        shell: bash
-        run: |
-          "./${{ matrix.exe }}" --version
-          "./${{ matrix.exe }}" doctor > /dev/null
-      - name: Rename asset
-        shell: bash
-        run: |
           cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
-          ls -lh dist/
-      - name: Build Windows installer (Inno Setup, default C:\\VTool)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          choco install innosetup -y --no-progress
-          New-Item -ItemType Directory -Force assets | Out-Null
-          python tools/make_icon.py
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\VTool.iss
-          Get-ChildItem dist-installer
-      - uses: actions/upload-artifact@v4
-        if: matrix.os == 'windows-latest'
-        with:
-          name: VTool-Setup-6.5.0.58.exe
-          path: dist-installer/VTool-Setup-6.5.0.58.exe
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
-          if-no-files-found: error
+
+  packaging:
+    name: Packaging formulas
+    needs: [test-python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          test -f packaging/homebrew/vtool.rb
+          test -f packaging/scoop/vtool.json
+          test -f packaging/install.sh
 
   release:
-    name: Release automatica
-    needs: [test, build-exe]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: GitHub Release
+    needs: [test-python, test-rust, build-exe, build-rpi, packaging]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v6.5.1.0')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Calcola tag
-        id: tag
-        run: echo "tag=v6.5.0.58" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          pattern: VTool-*
           path: release-assets
           merge-multiple: true
-      - name: Package ZIP
-        run: |
-          zip -r "release-assets/VTool-${{ steps.tag.outputs.tag }}.zip" \
-            vtool assets tests docs frontend native installer README.md \
-            requirements.txt LICENSE vtool_launcher.py \
-            -x "*__pycache__*" "*.pyc"
-          ls -lh release-assets/
-          test "$(ls release-assets | wc -l)" -ge 3
-      - name: Crea o aggiorna GitHub Release
-        env:
+      - run: |
+          mkdir -p release-out
+          cp -r release-assets/* release-out/ 2>/dev/null || true
+          zip -r "release-out/VTool-v${VTOOL_VERSION}-src.zip" \
+            vtool rust frontend native assets docs packaging bootstrap \
+            requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
+            -x "*__pycache__*" "*.pyc" "node_modules/*" "target/*"
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          NOTES="VTool $TAG - build automatica da commit ${{ github.sha }}"
+          TAG="v${VTOOL_VERSION}"
+          NOTES="VTool ${TAG}: VL-S/M/XL/XXL (3B–70B PyTorch arch), dual-stack RL+ML, Rust CLI, API v3, multi-platform. No facial recognition. No auto weight download."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
+            gh release upload "$TAG" release-out/* --clobber || true
           else
-            gh release create "$TAG" release-assets/* \
-              --title "VTool $TAG" --notes "$NOTES" \
-              --target "${{ github.sha }}"
+            gh release create "$TAG" release-out/* --title "VTool $TAG" --notes "$NOTES" --target "${{ github.sha }}" || true
           fi

@@ -1,7 +1,9 @@
 {
-  "description": "Client TypeScript tipizzato per l'API HTTP di VTool (search, images, lens, chat, settings). Zero dipendenze runtime.",
+  "description": "Client TypeScript tipizzato per l'API HTTP di VTool (search, images, lens, vision, dual-stack, chat, party, settings). Zero dipendenze runtime.",
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.7"
   },
   "engines": {
     "node": ">=18"
@@ -26,6 +28,10 @@
     "./music": {
       "default": "./dist/music-client.js",
       "types": "./dist/music-client.d.ts"
+    },
+    "./modules": {
+      "default": "./dist/modules/index.js",
+      "types": "./dist/modules/index.d.ts"
     }
   },
   "files": [
@@ -37,10 +43,17 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "vite",
+    "build:vue": "vite build",
+    "preview": "vite preview"
   },
   "sideEffects": false,
   "type": "module",
   "types": "./dist/api-client.d.ts",
-  "version": "6.5.0.58"
+  "version": "6.5.1.0",
+  "dependencies": {
+    "peerjs": "^1.5.5",
+    "vue": "^3.5.13"
+  }
 }

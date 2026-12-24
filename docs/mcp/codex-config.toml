@@ -1,0 +1,5 @@
+# ~/.codex/config.toml — adatta il percorso alla tua installazione VTool
+[mcp_servers.vtool]
+command = "python3"
+args = ["-m", "vtool.mcp_server"]
+env = { PYTHONPATH = "/path/to/VTool" }
