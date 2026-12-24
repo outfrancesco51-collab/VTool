@@ -52,7 +52,11 @@ Data: 2026-12-24 · Branch: `v6.5.1.0` · Regola Francy: merge su `main`
 - [x] Test locali Python/Rust/frontend verdi
 - [x] E2E browser reale (ricerca, espansa, musica, settings, chat, compositing)
 - [x] Limiti dichiarati in README/catalogo/QA
-- [ ] **CI GitHub verde su tutte le piattaforme** ← da verificare dopo push
+- [ ] **CI GitHub verde su tutte le piattaforme** ← run 51614096512:
+  Python Ubuntu/Windows/macOS-3.12, Rust Ubuntu/Windows, Frontend verdi;
+  Python macOS 3.11 + Rust macOS **cancelled in coda** (runner non
+  acquisito), job dipendenti skipped. Non è verde: re-push per nuova run,
+  merge solo a run interamente verde.
 - [ ] Merge su `main` solo dopo CI verde (istruzione Francy 2026-12-24)
 
 **Verdetto QA: GO condizionato alla CI verde.** Se CI rossa per codice:
