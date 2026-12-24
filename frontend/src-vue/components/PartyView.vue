@@ -76,7 +76,7 @@ function bindCall(call: MediaConnection) {
     const audio = document.createElement("audio");
     audio.autoplay = true; audio.srcObject = stream;
     document.body.appendChild(audio);
-    emit("toast", "Voce peer connessa 🎙");
+    emit("toast", "Voce peer connessa ");
   });
 }
 
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="panel party-shell">
-    <h2>🎉 Watch Party WebRTC</h2>
+    <h2> Watch Party WebRTC</h2>
     <p class="muted">L'host crea un codice, gli altri entrano col codice:
       chat + voce tipo Discord, peer-to-peer via PeerJS pubblico.
       Niente Docker, niente porte da aprire. Fallback LAN/relay incluso.</p>
@@ -213,32 +213,32 @@ onBeforeUnmount(() => {
     <div v-if="code" class="party-live">
       <div class="party-code">
         <span>Codice party</span><strong>{{ code }}</strong>
-        <button class="ghost" @click="copyCode">📋 Copia</button>
+        <button class="ghost" @click="copyCode"> Copia</button>
         <span class="badge ai">{{ role }}</span>
       </div>
       <p class="muted">{{ status }}</p>
       <div class="party-cols">
         <div>
-          <h3>👥 Membri ({{ members.length }})</h3>
+          <h3> Membri ({{ members.length }})</h3>
           <ul class="members"><li v-for="m in members" :key="m">
             <i></i>{{ m }}</li></ul>
           <div class="voice-row">
             <button class="cta" v-if="!voiceOn" @click="startVoice">
-              🎙 Attiva voce</button>
+               Attiva voce</button>
             <button class="ghost" v-else @click="toggleMute">
-              {{ muted ? "🔇 Riattiva microfono" : "🎙 Muta" }}</button>
+              {{ muted ? " Riattiva microfono" : " Muta" }}</button>
           </div>
           <p class="muted">Audio P2P WebRTC con echo-cancellation e
             noise-suppression. Se il signaling cloud cade: chat relay
             backend + PeerServer LAN <code>npx peerjs --port 9000</code>.</p>
         </div>
         <div>
-          <h3>💬 Chat party</h3>
+          <h3> Chat party</h3>
           <div class="party-chat">
             <p v-for="(m, i) in chatLog" :key="i">
               <strong>{{ m.nickname }}:</strong> {{ m.text }}</p>
             <p v-if="!chatLog.length" class="muted">
-              Ancora nessun messaggio: saluta tu per primo 👋</p>
+              Ancora nessun messaggio: saluta tu per primo </p>
           </div>
           <form class="party-send" @submit.prevent="sendChat">
             <input v-model="chatText" placeholder="Messaggio al party…" />

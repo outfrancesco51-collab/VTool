@@ -24,18 +24,15 @@ PAGE = r"""<!DOCTYPE html>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
 :root{
- --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:rgba(255,255,255,.16);
- --glass:rgba(255,255,255,.045);--glass2:rgba(255,255,255,.09);
+ --bg:#0a0a0a;--fg:#fafafa;--mut:#a3a3a3;--line:#262626;
+ --glass:#111111;--glass2:#1a1a1a;
  --acc1:#fafafa;--acc2:#d4d4d4;--acc3:#737373;--ok:#fafafa;--bad:#a3a3a3;
- --radius:16px;--shadow:0 18px 50px rgba(0,0,0,.65)}
+ --radius:10px;--shadow:none}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);min-height:100vh;
  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
  overflow-x:hidden}
-.aurora{position:fixed;inset:0;z-index:-1;opacity:.5;
- background:radial-gradient(60% 45% at 50% 0%,rgba(255,255,255,.14),transparent 70%),
- repeating-linear-gradient(0deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px),
- repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,255,255,.035) 47px 48px)}
+.aurora{display:none}
 @keyframes drift{from{transform:translate(-2%,-1%) rotate(0deg)}
  to{transform:translate(2%,2%) rotate(6deg)}}
 header{padding:3.2rem 1.2rem .6rem;text-align:center}
@@ -44,7 +41,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .sub{color:var(--mut);max-width:680px;margin:.7rem auto 0;line-height:1.55}
 .pills{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
 .pill{font-size:.78rem;color:var(--mut);border:1px solid var(--line);
- background:var(--glass);backdrop-filter:blur(12px);padding:.32rem .8rem;
+ background:var(--glass);padding:.32rem .8rem;
  border-radius:999px}
 .searchwrap{max-width:820px;margin:1.8rem auto 0;padding:0 1rem}
 .bar{display:flex;gap:.6rem;background:var(--glass);border:1px solid var(--line);
@@ -72,7 +69,7 @@ header{padding:3.2rem 1.2rem .6rem;text-align:center}
 .controls.on{display:flex}
 .controls label{color:var(--mut);font-size:.85rem}
 select{background:var(--glass);color:var(--fg);border:1px solid var(--line);
- border-radius:999px;padding:.5rem .9rem;backdrop-filter:blur(12px);outline:none}
+ border-radius:999px;padding:.5rem .9rem;outline:none}
 select option{background:#171717}
 main{max-width:1180px;margin:0 auto;padding:0 1rem 3rem}
 #status{color:var(--mut);text-align:center;min-height:1.5em;margin:1.2rem 0 0}

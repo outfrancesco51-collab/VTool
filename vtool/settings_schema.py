@@ -42,30 +42,34 @@ def build_schema() -> list[dict]:
     add = items.append
     # ---- UI & themes -------------------------------------------------
     g = "UI & Temi"
+    # Monochrome design system only (Noir/Paper/Graphite/Silver/Pure/
+    # Newsprint). Legacy colored presets migrate to "noir" because
+    # select validation falls back to the default, and color values
+    # are desaturated to neutral gray in _validate().
     for key, label, default in [
-            ("theme_preset", "Tema preset", "nebula"),
-            ("theme_accent", "Colore accento", "#7c5cff"),
-            ("theme_accent2", "Colore accento 2", "#00d4ff"),
-            ("theme_accent3", "Colore accento 3", "#ff4d8d"),
-            ("theme_bg", "Colore sfondo", "#07080d"),
-            ("theme_surface", "Colore superfici", "#14172a"),
-            ("theme_text", "Colore testo", "#f4f6fb"),
-            ("theme_muted", "Colore testo secondario", "#9aa3b8")]:
-        add(_s(key, label, "color" if "color" in label.lower()
-               or "Colore" in label else "select", default, g,
-               options=["nebula", "mono", "sunset", "ocean", "forest",
-                        "rose", "gold", "custom"]
+            ("theme_preset", "Tema bianco e nero", "noir"),
+            ("theme_accent", "Accento (grigio)", "#fafafa"),
+            ("theme_accent2", "Grigio medio", "#d4d4d4"),
+            ("theme_accent3", "Grigio scuro", "#737373"),
+            ("theme_bg", "Sfondo", "#0a0a0a"),
+            ("theme_surface", "Superfici", "#111111"),
+            ("theme_text", "Testo", "#fafafa"),
+            ("theme_muted", "Testo secondario", "#a3a3a3")]:
+        add(_s(key, label, "select" if key == "theme_preset" else "color",
+               default, g,
+               options=["noir", "paper", "graphite", "silver", "pure",
+                        "newsprint", "custom"]
                if key == "theme_preset" else None))
     for key, label, default, lo, hi, step, unit in [
-            ("ui_radius", "Raggio angoli card", 20, 0, 40, 1, "px"),
-            ("ui_glass_blur", "Blur vetro (glass)", 18, 0, 40, 1, "px"),
-            ("ui_glass_opacity", "Opacità superfici", 0.06, 0, 0.4, 0.01, ""),
+            ("ui_radius", "Raggio angoli card", 10, 0, 40, 1, "px"),
+            ("ui_glass_blur", "Blur superfici (legacy, flat di default)", 0, 0, 40, 1, "px"),
+            ("ui_glass_opacity", "Opacità superfici (legacy)", 0, 0, 0.4, 0.01, ""),
             ("ui_font_scale", "Scala font", 1.0, 0.8, 1.4, 0.05, "x"),
             ("ui_card_min_width", "Larghezza minima card", 282, 200, 420, 2, "px"),
             ("ui_animation_speed", "Velocità animazioni", 1.0, 0, 2, 0.1, "x"),
-            ("ui_orb_intensity", "Intensità glow sfondo", 0.55, 0, 1, 0.05, ""),
-            ("ui_grid_opacity", "Opacità griglia sfondo", 0.5, 0, 1, 0.05, ""),
-            ("ui_shadow_depth", "Profondità ombre", 0.55, 0, 1, 0.05, ""),
+            ("ui_orb_intensity", "Glow sfondo (legacy, spento)", 0, 0, 1, 0.05, ""),
+            ("ui_grid_opacity", "Griglia sfondo (legacy, spenta)", 0, 0, 1, 0.05, ""),
+            ("ui_shadow_depth", "Profondità ombre", 0.15, 0, 1, 0.05, ""),
             ("ui_sidebar_width", "Larghezza sidebar chat", 280, 200, 420, 4, "px")]:
         add(_s(key, label, "slider", default, g, min_=lo, max_=hi,
                step=step, unit=unit))
@@ -84,7 +88,7 @@ def build_schema() -> list[dict]:
     add(_s("ui_language", "Lingua interfaccia", "select", "it", g,
            options=["it", "en", "de", "fr", "es", "ar", "hi", "pt",
                     "ja", "zh", "ru", "uk"]))
-    add(_s("ui_density", "Densità layout", "select", "comfortable", g,
+    add(_s("ui_density", "Densità layout", "select", "compact", g,
            options=["compact", "comfortable", "spacious"]))
 
     # ---- Search -------------------------------------------------------
@@ -557,8 +561,15 @@ def _validate(item: dict, value):
             else item["default"]
     if type_ == "color":
         text = str(value or "")
-        return text if len(text) == 7 and text.startswith("#") \
-            else item["default"]
+        if len(text) != 7 or not text.startswith("#"):
+            return item["default"]
+        try:
+            r, g, b = (int(text[i:i + 2], 16) for i in (1, 3, 5))
+        except ValueError:
+            return item["default"]
+        # Monochrome UI: any stored/picked color becomes neutral gray.
+        y = round(0.2126 * r + 0.7152 * g + 0.0722 * b)
+        return f"#{y:02x}{y:02x}{y:02x}"
     return str(value)[:500]
 
 

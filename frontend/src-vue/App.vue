@@ -6,7 +6,7 @@ import MusicView from "./components/MusicView.vue";
 import PartyView from "./components/PartyView.vue";
 import CompositeView from "./components/CompositeView.vue";
 import SettingsView from "./components/SettingsView.vue";
-import { applyTheme, loadTheme } from "./themes";
+import { applyTheme, loadTheme, THEMES } from "./themes";
 
 type View = "search" | "images" | "ai" | "settings" | "chat" | "music" | "party" | "composite";
 const view = ref<View>("search");
@@ -80,8 +80,8 @@ async function doSearch(q = query.value) {
   if (!text || loading.value) return;
   query.value = text; loading.value = true; searched.value = true;
   error.value = ""; notice.value = "";
-  toast(expanded.value ? `🚀 Ricerca espansa paginata parallela «${text}»…`
-                         : `🔎 Cerco «${text}» su più provider…`);
+  toast(expanded.value ? `Ricerca espansa paginata parallela «${text}»…`
+                         : `Cerco «${text}» su più provider…`);
   history.value = [text, ...history.value.filter(h => h !== text)].slice(0, 8);
   localStorage.setItem("vtool-history", JSON.stringify(history.value));
   try {
@@ -92,11 +92,11 @@ async function doSearch(q = query.value) {
     plan.value = data.search_plan || plan.value;
     rerankMeta.value = data.rerank || null;
     if (!results.value.length) notice.value = "";
-    else toast(`✅ ${results.value.length} risultati per «${text}»`);
+    else toast(`${results.value.length} risultati per «${text}»`);
   } catch (e) {
     error.value = `Ops, la ricerca non è partita: ${(e as Error).message}. ` +
       "Controlla che il backend VTool sia acceso (python -m vtool web), poi premi Riprova.";
-    toast("⚠️ Ricerca fallita: backend da verificare");
+    toast("Ricerca fallita: backend da verificare");
   } finally { loading.value = false; }
 }
 
@@ -137,7 +137,9 @@ async function saveSettings() {
 onMounted(async () => {
   try { const h = await api.health(); online.value = h.ok; version.value = h.version; }
   catch { online.value = false; }
-  applyTheme(loadTheme());
+  const themeParam = new URLSearchParams(location.search).get("theme");
+  const preset = THEMES.find(t => t.name === themeParam);
+  applyTheme(preset || loadTheme());
   await refreshRl(); await loadSettings();
   // Deep-link / screenshot support: /app/?q=...&view=ai
   const params = new URLSearchParams(location.search);
@@ -158,14 +160,14 @@ onMounted(async () => {
       <span><strong>VTool</strong><small>{{ version }} · Vue/Vite</small></span>
     </a>
     <nav>
-      <button :class="{ on: view === 'search' }" @click="view = 'search'">🔎 Ricerca</button>
-      <button :class="{ on: view === 'images' }" @click="view = 'images'">🖼 Immagini</button>
-      <button :class="{ on: view === 'ai' }" @click="view = 'ai'; refreshRl()">🧠 AI · RL</button>
-      <button :class="{ on: view === 'chat' }" @click="view = 'chat'">💬 Chat AI</button>
-      <button :class="{ on: view === 'music' }" @click="view = 'music'">🎵 Musica</button>
-      <button :class="{ on: view === 'party' }" @click="view = 'party'">🎉 Party</button>
-      <button :class="{ on: view === 'composite' }" @click="view = 'composite'">🎬 Compositing</button>
-      <button :class="{ on: view === 'settings' }" @click="view = 'settings'">⚙ Impostazioni</button>
+      <button :class="{ on: view === 'search' }" @click="view = 'search'"> Ricerca</button>
+      <button :class="{ on: view === 'images' }" @click="view = 'images'"> Immagini</button>
+      <button :class="{ on: view === 'ai' }" @click="view = 'ai'; refreshRl()"> AI · RL</button>
+      <button :class="{ on: view === 'chat' }" @click="view = 'chat'"> Chat AI</button>
+      <button :class="{ on: view === 'music' }" @click="view = 'music'"> Musica</button>
+      <button :class="{ on: view === 'party' }" @click="view = 'party'"> Party</button>
+      <button :class="{ on: view === 'composite' }" @click="view = 'composite'"> Compositing</button>
+      <button :class="{ on: view === 'settings' }" @click="view = 'settings'"> Impostazioni</button>
     </nav>
     <span class="status" :class="{ off: !online }"><i></i>{{ online ? "Backend online" : "Backend offline" }}</span>
   </header>
@@ -187,7 +189,7 @@ onMounted(async () => {
           <input v-model="deep" type="checkbox" /> Deep
         </label>
         <label class="deep" title="Paginazione parallela varianti×pagine, dedup, match % spiegato">
-          <input v-model="expanded" type="checkbox" /> 🚀 Espansa
+          <input v-model="expanded" type="checkbox" />Espansa
         </label>
         <button class="cta" :disabled="loading">{{ loading ? "Cerco…" : "Cerca" }}</button>
       </form>
@@ -251,7 +253,7 @@ onMounted(async () => {
 
     <section v-if="view === 'search' && searched && !loading && !results.length && !error"
              class="panel empty">
-      <div class="empty-icon">🔎</div>
+      <div class="empty-icon"></div>
       <h2>Nessun risultato per «{{ query }}»</h2>
       <p>Succede: prova una variante del piano qui sopra, togli parole
         rare, cambia lingua (IT↔EN) o disattiva Deep per una passata
@@ -300,7 +302,7 @@ onMounted(async () => {
             <div class="badges">
               <span class="badge ai">AI {{ ((r.score || 0) * 100).toFixed(1) }}</span>
               <span v-if="r.match" class="badge match" :title="r.match.reasons.join(' · ')">
-                🎯 Match {{ r.match.percent }}%</span>
+                 Match {{ r.match.percent }}%</span>
               <span v-if="r.rl_bonus" class="badge">RL {{ r.rl_bonus > 0 ? "+" : "" }}{{ r.rl_bonus.toFixed(3) }}</span>
               <span v-if="r.rerank" class="badge">MMR {{ r.rerank.mmr_value.toFixed(3) }}</span>
               <span v-if="r.vision_signal" class="badge">Vision {{ r.vision_signal.toFixed(2) }}</span>
@@ -311,10 +313,10 @@ onMounted(async () => {
               </div>
             </div>
             <div class="actions">
-              <button :class="{ done: feedbackDone[r.id] === 'like' }" @click="feedback(r, 'like')" title="Mi piace: reward positivo">👍</button>
-              <button :class="{ done: feedbackDone[r.id] === 'dislike' }" @click="feedback(r, 'dislike')" title="Non mi piace">👎</button>
-              <button :class="{ done: feedbackDone[r.id] === 'favorite' }" @click="feedback(r, 'favorite')" title="Canale preferito">★</button>
-              <button class="dl" @click="download(r)">⬇ Scarica</button>
+              <button :class="{ done: feedbackDone[r.id] === 'like' }" @click="feedback(r, 'like')" title="Mi piace: reward positivo">+1</button>
+              <button :class="{ done: feedbackDone[r.id] === 'dislike' }" @click="feedback(r, 'dislike')" title="Non mi piace">−1</button>
+              <button :class="{ done: feedbackDone[r.id] === 'favorite' }" @click="feedback(r, 'favorite')" title="Canale preferito">Preferito</button>
+              <button class="dl" @click="download(r)">Scarica</button>
             </div>
           </div>
         </article>
@@ -339,7 +341,7 @@ onMounted(async () => {
 
     <!-- AI / RL -->
     <section v-if="view === 'ai'" class="panel">
-      <div class="panel-head"><h2>🧠 Ensemble RL avanzato</h2>
+      <div class="panel-head"><h2> Ensemble RL avanzato</h2>
         <button class="ghost" @click="refreshRl">Aggiorna</button></div>
       <template v-if="rl">
         <p class="muted">{{ rl.method }}</p>
@@ -361,7 +363,7 @@ onMounted(async () => {
         <h3>Eventi appresi</h3>
         <div class="chips left">
           <span v-for="(n, ev) in rl.events" :key="ev" class="chip-static">{{ ev }} · {{ n }}</span>
-          <span v-if="!Object.keys(rl.events).length" class="muted">Ancora nessun feedback: usa 👍 👎 ★ sui risultati.</span>
+          <span v-if="!Object.keys(rl.events).length" class="muted">Ancora nessun feedback: usa    sui risultati.</span>
         </div>
         <p class="muted">Il learner ottimizza le feature dei risultati che premi (testo, canale, popolarità, durata, visione generica).
           Nessun riconoscimento facciale, nessuna identificazione di persone, A/B log locale con query hashata.</p>

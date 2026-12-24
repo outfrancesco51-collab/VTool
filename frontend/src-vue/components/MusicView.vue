@@ -235,7 +235,7 @@ defineExpose({ play });
 <template>
   <section class="music-shell">
     <div class="music-head">
-      <div><h2>🎵 VTool Music</h2>
+      <div><h2> VTool Music</h2>
         <p class="muted">Player offline tipo Spotify: libreria utente, playlist,
           coda, FX WebAudio. Catalogo seed = soli metadati multilingua,
           audio vero solo da file tuoi/con diritti.</p></div>
@@ -259,12 +259,12 @@ defineExpose({ play });
     <div v-if="loading" class="loading-line"><span class="spinner"></span>
       Carico catalogo e raccomandazioni…</div>
 
-    <h3>✨ Consigliati per te <small class="muted">(embedding metadati +
+    <h3> Consigliati per te <small class="muted">(embedding metadati +
       modello leggero preaddestrato + feedback)</small></h3>
     <div class="track-grid">
       <article v-for="t in recommended.slice(0, 8)" :key="t.id" class="track-card">
         <div class="cover" :style="{ background:
-          `linear-gradient(135deg,hsl(${coverHue(t)} 80% 45%),hsl(${(coverHue(t)+70)%360} 85% 30%))` }">
+          `linear-gradient(160deg,hsl(0 0% ${18+(coverHue(t)%38)}%),hsl(0 0% ${8+(coverHue(t)%20)}%))` }">
           <span>{{ t.title.slice(0, 1) }}</span>
           <button class="cover-play" @click="play(t)">▶</button>
         </div>
@@ -277,13 +277,13 @@ defineExpose({ play });
           <button @click="play(t)">▶ Play</button>
           <button @click="queue = [...queue, t]; emit('toast', 'In coda')">+ Coda</button>
           <button :class="{ done: liked.includes(t.id) }"
-                  @click="toggleLike(t)">♥</button>
+                  @click="toggleLike(t)"></button>
           <button @click="addToPlaylist(t)">Playlist</button>
         </div>
       </article>
     </div>
 
-    <h3>🔎 Risultati <small class="muted">{{ tracks.length }} brani</small></h3>
+    <h3> Risultati <small class="muted">{{ tracks.length }} brani</small></h3>
     <div v-if="!loading && !tracks.length" class="empty">
       <strong>Nessun brano trovato.</strong>
       <p>Prova un altro titolo/autore, cambia lingua, oppure scansiona la
@@ -295,7 +295,7 @@ defineExpose({ play });
       <article v-for="t in tracks.slice(0, 40)" :key="t.id" class="track-row"
                :class="{ active: current?.id === t.id }">
         <div class="cover small" :style="{ background:
-          `linear-gradient(135deg,hsl(${coverHue(t)} 80% 45%),hsl(${(coverHue(t)+70)%360} 85% 30%))` }">
+          `linear-gradient(160deg,hsl(0 0% ${18+(coverHue(t)%38)}%),hsl(0 0% ${8+(coverHue(t)%20)}%))` }">
           {{ t.title.slice(0, 1) }}</div>
         <div class="track-meta"><strong>{{ t.title }}</strong>
           <small>{{ t.artist }} · {{ t.genre }} ·
@@ -307,7 +307,7 @@ defineExpose({ play });
           <button @click="play(t)">▶</button>
           <button @click="queue = [...queue, t]; emit('toast', 'Aggiunto alla coda')">+ Coda</button>
           <button :class="{ done: liked.includes(t.id) }"
-                  @click="toggleLike(t)">♥</button>
+                  @click="toggleLike(t)"></button>
           <button @click="addToPlaylist(t)">Playlist</button>
         </div>
       </article>
@@ -315,7 +315,7 @@ defineExpose({ play });
 
     <div class="music-bottom">
       <div class="fx-panel">
-        <h3>🎛 FX WebAudio</h3>
+        <h3> FX WebAudio</h3>
         <div class="fx-row">
           <label>Preset<select :value="fx.preset"
             @change="applyPreset(($event.target as HTMLSelectElement).value)">
@@ -346,7 +346,7 @@ defineExpose({ play });
         </div>
       </div>
       <div class="queue-panel">
-        <h3>📋 Coda & playlist</h3>
+        <h3> Coda & playlist</h3>
         <p v-if="!queue.length" class="muted">Coda vuota: premi + Coda su un brano.</p>
         <ol><li v-for="t in queue" :key="t.id">
           <button @click="play(t, true)">{{ t.artist }} — {{ t.title }}</button>
@@ -361,11 +361,11 @@ defineExpose({ play });
 
     <div class="player-bar" v-if="current">
       <div class="cover small" :style="{ background:
-        `linear-gradient(135deg,hsl(${coverHue(current)} 80% 45%),hsl(${(coverHue(current)+70)%360} 85% 30%))` }">
+        `linear-gradient(160deg,hsl(0 0% ${18+(coverHue(current)%38)}%),hsl(0 0% ${8+(coverHue(current)%20)}%))` }">
         {{ current.title.slice(0, 1) }}</div>
       <div class="track-meta"><strong>{{ current.title }}</strong>
         <small>{{ current.artist }} · {{ current.genre }}</small></div>
-      <button class="play-main" @click="toggle">{{ playing ? "⏸" : "▶" }}</button>
+      <button class="play-main" @click="toggle">{{ playing ? "❚❚" : "▶" }}</button>
       <button class="ghost" @click="next">⏭</button>
       <span>{{ fmt(progress) }}</span>
       <input class="seek" type="range" min="0" :max="duration || 0"

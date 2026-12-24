@@ -11,13 +11,13 @@ local-first, privacy-respecting, with a modern Vue/Vite UI and an RL ensemble
 (Bandit + DQN + PPO) that learns from your feedback.**
 
 [![CI](https://github.com/outfrancesco51-collab/VTool/actions/workflows/build.yaml/badge.svg?branch=v6.5.1.0)](https://github.com/outfrancesco51-collab/VTool/actions/workflows/build.yaml)
-[![Version](https://img.shields.io/badge/version-6.5.1.0-7c5cff?style=flat-square)](vtool/version.py)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
-[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)](frontend/src-vue)
-[![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white)](frontend/vite.config.ts)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](frontend/src)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
-[![Local-first](https://img.shields.io/badge/local--first-no%20cloud%20account-2ee6a8?style=flat-square)](#-privacy--honest-limits)
+[![Version](https://img.shields.io/badge/version-6.5.1.0-171717?style=flat-square)](vtool/version.py)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-171717?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
+[![Vue](https://img.shields.io/badge/Vue-3-171717?style=flat-square&logo=vuedotjs&logoColor=white)](frontend/src-vue)
+[![Vite](https://img.shields.io/badge/Vite-6-171717?style=flat-square&logo=vite&logoColor=white)](frontend/vite.config.ts)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-171717?style=flat-square&logo=typescript&logoColor=white)](frontend/src)
+[![License: MIT](https://img.shields.io/badge/License-MIT-171717?style=flat-square)](LICENSE)
+[![Local-first](https://img.shields.io/badge/local--first-no%20cloud%20account-171717?style=flat-square)](#-privacy--honest-limits)
 
 **Languages:** [English](README.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md) · [हिन्दी](README.hi.md) · [Português](README.pt.md) · [日本語](README.ja.md) · [中文](README.zh.md)
 

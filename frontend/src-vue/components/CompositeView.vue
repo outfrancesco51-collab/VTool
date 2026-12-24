@@ -10,10 +10,10 @@ const chromatic = ref(2);
 const rotX = ref(58);
 const selected = ref("Sfere glow");
 const layers = ref([
-  { name: "Sfondo gradiente", kind: "Source · Gradient", color: "#8b5cff", on: true },
-  { name: "Pavimento 3D", kind: "Checker · Transform3D rotX", color: "#22d3ee", on: true },
-  { name: "Sfere glow", kind: "Circles · Bloom + Chromatic", color: "#ff4d8d", on: true },
-  { name: "Barre titolo", kind: "Bars · Mask feather · Opacity KF", color: "#ffd166", on: true },
+  { name: "Sfondo", kind: "Source · Ramp B/N", color: "#fafafa", on: true },
+  { name: "Pavimento 3D", kind: "Checker · Transform3D rotX", color: "#a3a3a3", on: true },
+  { name: "Sfere glow", kind: "Circles · Bloom + Offset", color: "#d4d4d4", on: true },
+  { name: "Barre titolo", kind: "Bars · Mask feather · Opacity KF", color: "#737373", on: true },
 ]);
 const nodes = [
   { name: "Gradient", x: 2, y: 8 }, { name: "Checker 3D", x: 2, y: 38 },
@@ -34,9 +34,9 @@ function draw() {
   if (!ctx) return;
   const W = c.width, H = c.height, t = time.value;
   const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, "#171233"); grad.addColorStop(0.55, "#0b0e1d");
-  grad.addColorStop(1, "#03131c");
-  ctx.fillStyle = layers.value[0].on ? grad : "#05060d";
+  grad.addColorStop(0, "#262626"); grad.addColorStop(0.55, "#141414");
+  grad.addColorStop(1, "#050505");
+  ctx.fillStyle = layers.value[0].on ? grad : "#0a0a0a";
   ctx.fillRect(0, 0, W, H);
   if (layers.value[1].on) {
     const horizon = H * (0.78 - rotX.value / 400);
@@ -45,7 +45,7 @@ function draw() {
       const y = horizon + row * row * 2.2 + row * 8;
       const h = 10 + row * 7;
       for (let x = -2; x < W / cell + 2; x++) {
-        ctx.fillStyle = (x + row) % 2 ? "rgba(2,90,115,.85)" : "rgba(26,20,72,.9)";
+        ctx.fillStyle = (x + row) % 2 ? "rgba(212,212,212,.28)" : "rgba(38,38,38,.95)";
         ctx.fillRect(x * cell + (row % 2) * 12, y, cell - 2, h);
       }
     }
@@ -58,17 +58,17 @@ function draw() {
       const x = seed * W + Math.sin(t * 0.9 + i) * 18 + shift;
       const y = seed2 * H * 0.82 + Math.cos(t * 0.7 + i * 1.3) * 14;
       const r = 12 + (i % 5) * 11;
-      for (const [dx, col] of [[-chromatic.value, "rgba(255,60,120,.35)"],
-                               [chromatic.value, "rgba(60,220,255,.35)"]] as const) {
+      for (const [dx, col] of [[-chromatic.value, "rgba(255,255,255,.30)"],
+                               [chromatic.value, "rgba(140,140,140,.35)"]] as const) {
         const g = ctx.createRadialGradient(x + dx, y, 0, x + dx, y, r * (1 + bloom.value * 0.55));
         g.addColorStop(0, col); g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(x + dx, y, r * (1 + bloom.value * 0.55), 0, 7); ctx.fill();
       }
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, "rgba(220,250,255,1)");
-      g.addColorStop(0.35, "rgba(80,200,255,.9)");
-      g.addColorStop(1, "rgba(0,80,160,0)");
+      g.addColorStop(0, "rgba(255,255,255,1)");
+      g.addColorStop(0.35, "rgba(190,190,190,.9)");
+      g.addColorStop(1, "rgba(90,90,90,0)");
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     }
@@ -76,7 +76,7 @@ function draw() {
   if (layers.value[3].on) {
     const opacity = Math.min(1, t / 0.8);
     ctx.globalAlpha = opacity;
-    const colors = ["#8b5cff", "#22d3ee", "#ff4d8d"];
+    const colors = ["#fafafa", "#a3a3a3", "#d4d4d4"];
     colors.forEach((col, i) => {
       ctx.fillStyle = col;
       ctx.fillRect(W * 0.24 + i * W * 0.175, H * 0.13, W * 0.175, 22);
@@ -110,7 +110,7 @@ function exportPng() {
   a.href = c.toDataURL("image/png");
   a.download = `vtool-composite-${time.value.toFixed(2)}s.png`;
   a.click();
-  emit("toast", "Frame PNG esportato 🎬 (render Rust: vtool-composite demo)");
+  emit("toast", "Frame PNG esportato  (render Rust: vtool-composite demo)");
 }
 watch([time, bloom, chromatic, rotX, layers], draw, { deep: true });
 onMounted(draw);
@@ -120,7 +120,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf));
 <template>
   <section class="panel composite-shell">
     <div class="panel-head">
-      <h2>🎬 Compositing <span class="tag">Rust vtool-composite</span></h2>
+      <h2> Compositing <span class="tag">Rust vtool-composite</span></h2>
       <span class="muted">Nodi · layer · timeline · keyframe · bloom/glow ·
         transform 3D — motore originale MIT, CPU testato, wgpu-ready</span>
     </div>
@@ -131,7 +131,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf));
           <button class="cta" @click="togglePlay">{{ playing ? "⏸ Pausa" : "▶ Play" }}</button>
           <input v-model.number="time" type="range" min="0" max="4" step="0.01" />
           <b>{{ time.toFixed(2) }}s / 4.00s · 30fps</b>
-          <button class="ghost" @click="exportPng">⬇ Frame PNG</button>
+          <button class="ghost" @click="exportPng"> Frame PNG</button>
         </div>
         <div class="timeline">
           <div class="playhead" :style="{ left: playheadPct + '%' }"></div>

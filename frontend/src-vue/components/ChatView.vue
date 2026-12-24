@@ -117,7 +117,7 @@ async function send(text = input.value) {
       candidates: out.identify?.candidates });
   } catch (e) {
     messages.value.push({ role: "assistant",
-      content: `⚠️ Qualcosa è andato storto: ${(e as Error).message}. ` +
+      content: ` Qualcosa è andato storto: ${(e as Error).message}. ` +
         "Controlla che il backend VTool sia acceso e riprova — " +
         "se il modello locale è spento rispondo col RAG sui risultati." });
   } finally { busy.value = false; await scrollDown(); }
@@ -127,9 +127,9 @@ async function send(text = input.value) {
 <template>
   <section class="chat-shell">
     <div class="chat-head">
-      <div><strong>💬 VTool AI</strong>
+      <div><strong> VTool AI</strong>
         <small>locale · nessun login · Qwen via Ollama/llama.cpp/Unsloth</small></div>
-      <button class="ghost" @click="showConfig = !showConfig">⚙ Modello</button>
+      <button class="ghost" @click="showConfig = !showConfig"> Modello</button>
     </div>
 
     <div v-if="showConfig" class="chat-config">
@@ -181,10 +181,10 @@ async function send(text = input.value) {
     </div>
 
     <div v-if="attachment" class="attach-chip">
-      {{ attachment.kind === "video" ? "🎬" : "🖼" }} {{ attachment.name }}
+      {{ attachment.kind === "video" ? "" : "" }} {{ attachment.name }}
       <template v-if="attachment.duration">
         · {{ Math.round(attachment.duration) }}s</template>
-      <button @click="attachment = null" aria-label="Rimuovi allegato">✕</button>
+      <button @click="attachment = null" aria-label="Rimuovi allegato">×</button>
     </div>
 
     <form class="composer" @submit.prevent="send()">

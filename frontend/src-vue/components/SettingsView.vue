@@ -46,7 +46,7 @@ function persist(patch: Record<string, unknown>) {
     try {
       const out = await api2.saveSettingsExtended(patch);
       Object.assign(values.value, out.applied);
-      emit("toast", "Impostazione salvata ✓");
+      emit("toast", "Impostazione salvata ");
     } catch (e) {
       emit("toast", `Salvataggio fallito: ${(e as Error).message}`);
     }
@@ -73,7 +73,7 @@ function pickTheme(preset: Theme) {
   applyTheme(theme.value);
   Object.assign(values.value, themeToSettings(theme.value));
   persist(themeToSettings(theme.value));
-  emit("toast", `Tema «${preset.label}» applicato 🎨`);
+  emit("toast", `Tema «${preset.label}» applicato `);
 }
 function customColor(field: keyof Theme, value: string) {
   theme.value = { ...theme.value, name: "custom", [field]: value };
@@ -86,12 +86,12 @@ onMounted(load);
 <template>
   <section class="panel settings-shell">
     <div class="panel-head">
-      <h2>⚙ Impostazioni <span class="tag">{{ total }} opzioni</span></h2>
+      <h2> Impostazioni <span class="tag">{{ total }} opzioni</span></h2>
       <span class="muted">Persistenti in ~/.vtool/settings_extended.json ·
         validate e clampate dal backend</span>
     </div>
 
-    <h3>🎨 Temi personalizzabili</h3>
+    <h3> Temi bianco e nero</h3>
     <div class="theme-grid">
       <button v-for="t in THEMES" :key="t.name" class="theme-card"
               :class="{ on: theme.name === t.name }"
@@ -106,11 +106,11 @@ onMounted(load);
       </button>
     </div>
     <div class="custom-colors">
-      <label>Accento<input type="color" :value="theme.acc"
+      <label>Accento (grigio)<input type="color" :value="theme.acc"
         @input="customColor('acc', ($event.target as HTMLInputElement).value)" /></label>
-      <label>Accento 2<input type="color" :value="theme.acc2"
+      <label>Grigio medio<input type="color" :value="theme.acc2"
         @input="customColor('acc2', ($event.target as HTMLInputElement).value)" /></label>
-      <label>Accento 3<input type="color" :value="theme.acc3"
+      <label>Grigio scuro<input type="color" :value="theme.acc3"
         @input="customColor('acc3', ($event.target as HTMLInputElement).value)" /></label>
       <label>Sfondo<input type="color" :value="theme.bg"
         @input="customColor('bg', ($event.target as HTMLInputElement).value)" /></label>
@@ -124,7 +124,7 @@ onMounted(load);
 
     <div class="settings-tools">
       <input v-model="query" type="search"
-             placeholder="🔎 Cerca tra 400+ impostazioni… (es. riverbero, VRAM, provider, party)" />
+             placeholder="Cerca tra 400+ impostazioni… (es. riverbero, VRAM, provider, party)" />
       <span class="muted">{{ visibleCount }} mostrate</span>
     </div>
     <div class="group-tabs">
