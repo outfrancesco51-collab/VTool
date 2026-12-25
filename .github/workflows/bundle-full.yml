@@ -1,0 +1,228 @@
+# Bundle completo VTool: singolo asset GitHub Release sotto 2 GiB.
+#
+# Copia di riferimento: la versione attiva vive in
+# .github/workflows/bundle-full.yml. Il checkout e' su main (il tag
+# v6.5.1.0 punta a un commit precedente all'espansione compositing e non
+# contiene script/manifest del bundle); il tag indica solo la release
+# di destinazione.
+# Richiede una release/tag esistente: lo zip viene caricato su quella
+# release con `gh release upload --clobber`. Con workflow_dispatch indicare
+# il tag della release; con l'evento release usa il tag appena pubblicato.
+name: Bundle completo VTool (Full)
+
+"on":
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della release su cui caricare il bundle (deve gia' esistere)"
+        required: true
+        default: "v6.5.1.0"
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Bundle Full ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            python: python
+            shell: pwsh
+          - os: ubuntu-latest
+            platform: linux
+            python: python3
+            shell: bash
+    env:
+      TAG_INPUT: ${{ inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Determina tag e versione
+        id: meta
+        shell: bash
+        run: |
+          TAG="${TAG_INPUT:-$RELEASE_TAG}"
+          if [ -z "$TAG" ]; then
+            echo "ERRORE: nessun tag (input workflow_dispatch o evento release)." >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Tag: $TAG - Versione bundle: $VERSION"
+
+      - name: Checkout main (codice bundle; tag = solo destinazione release)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Cache download bundle (.bundle-cache)
+        uses: actions/cache@v4
+        with:
+          path: .bundle-cache
+          key: bundle-full-${{ matrix.platform }}-${{ hashFiles('packaging/full-bundle-manifest.json') }}
+          restore-keys: |
+            bundle-full-${{ matrix.platform }}-
+
+      - name: Build vtool-cli e vtool-composite (release)
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/vtool-cli/Cargo.toml
+          cargo build --release --manifest-path rust/vtool-composite/Cargo.toml
+
+      - name: Configura componente nativo CMake (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: cmake -S native -B native/build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Configura componente nativo CMake (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build componente nativo CMake
+        shell: bash
+        run: cmake --build native/build --config Release --parallel
+
+      - name: Build frontend Vue
+        working-directory: frontend
+        shell: bash
+        run: |
+          npm ci
+          npm run build:vue
+
+      - name: Assembla dist-core (binari + frontend/dist-app + docs)
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PYTHON_BIN: ${{ matrix.python }}
+        run: |
+          "$PYTHON_BIN" - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+
+          platform = os.environ["PLATFORM"]
+          exe = ".exe" if platform == "windows" else ""
+          core = Path("dist-core")
+          if core.exists():
+              shutil.rmtree(core)
+          (core / "bin").mkdir(parents=True)
+
+          cli = Path(f"rust/vtool-cli/target/release/vtool-cli{exe}")
+          if not cli.is_file():
+              raise SystemExit(f"ERRORE: binario vtool-cli non trovato: {cli}")
+          shutil.copy2(cli, core / "bin" / cli.name)
+
+          composite = Path(f"rust/vtool-composite/target/release/vtool-composite{exe}")
+          if composite.is_file():
+              shutil.copy2(composite, core / "bin" / composite.name)
+          else:
+              print(f"Nota: nessun binario vtool-composite in {composite} "
+                    "(crate libreria?): continuo senza.")
+
+          # Artefatti nativi CMake (eseguibili/librerie), esclusi i file di build.
+          native_build = Path("native/build")
+          native_dest = core / "native"
+          copied_native = 0
+          if native_build.is_dir():
+              for path in sorted(native_build.rglob("*")):
+                  if not path.is_file():
+                      continue
+                  if path.suffix.lower() in {".exe", ".dll", ".so", ".dylib", ".a", ".lib"} or (
+                      platform == "linux" and os.access(path, os.X_OK) and "." not in path.name
+                  ):
+                      rel = path.relative_to(native_build)
+                      if "CMakeFiles" in rel.parts:
+                          continue
+                      target = native_dest / rel
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copy2(path, target)
+                      copied_native += 1
+          print(f"Artefatti nativi copiati: {copied_native}")
+
+          frontend_dist = Path("frontend/dist-app")
+          if not frontend_dist.is_dir():
+              raise SystemExit(f"ERRORE: frontend build non trovata: {frontend_dist}")
+          shutil.copytree(frontend_dist, core / "frontend")
+
+          if Path("docs").is_dir():
+              shutil.copytree("docs", core / "docs")
+          if Path("LICENSE").is_file():
+              shutil.copy2("LICENSE", core / "LICENSE")
+
+          total = sum(p.stat().st_size for p in core.rglob("*") if p.is_file())
+          print(f"dist-core assemblata: {total} byte")
+          PY
+
+      - name: Build bundle completo (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: python scripts/build_full_bundle.py --platform windows --version $env:VERSION --core-dir dist-core --out-dir dist-full --cache-dir .bundle-cache
+
+      - name: Build bundle completo (Linux)
+        if: matrix.platform == 'linux'
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: python3 scripts/build_full_bundle.py --platform linux --version "$VERSION" --core-dir dist-core --out-dir dist-full --cache-dir .bundle-cache
+
+      - name: Verifica dimensione zip sotto 2 GiB e riepilogo
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ZIP="dist-full/VTool-Full-${PLATFORM}-${VERSION}.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "ERRORE: zip bundle non trovato: $ZIP" >&2
+            exit 1
+          fi
+          SIZE=$(stat -c%s "$ZIP" 2>/dev/null || stat -f%z "$ZIP")
+          BUDGET=2147483648
+          MARGIN=$((BUDGET - SIZE))
+          echo "Zip: $ZIP"
+          echo "Dimensione esatta: $SIZE byte (budget $BUDGET, margine $MARGIN)"
+          if [ "$SIZE" -ge "$BUDGET" ]; then
+            echo "ERRORE: bundle >= 2 GiB, non caricabile come singolo asset Release." >&2
+            exit 1
+          fi
+          {
+            echo "## Bundle completo VTool ($PLATFORM)"
+            echo ""
+            echo "| Campo | Valore |"
+            echo "|---|---|"
+            echo "| Tag release | $TAG |"
+            echo "| Asset | \`VTool-Full-${PLATFORM}-${VERSION}.zip\` |"
+            echo "| Dimensione esatta (byte) | $SIZE |"
+            echo "| Budget (byte) | $BUDGET |"
+            echo "| Margine sotto budget (byte) | $MARGIN |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Carica bundle sulla release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: gh release upload "$TAG" "dist-full/VTool-Full-${PLATFORM}-${VERSION}.zip" --clobber
