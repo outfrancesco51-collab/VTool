@@ -1593,7 +1593,7 @@ function drawClip(ctx: CanvasRenderingContext2D, clip: Clip, t: number, opts: Dr
     (fxOf(clip, "glitch")?.amount ?? 0) * 0.8);
   if (chromaAmt && clip.kind !== "adjustment") {
     const off = chromaAmt / 100 * 13;
-    for (const [dx, tint] of [[-off, "rgba(255,70,70,.20)"], [off, "rgba(70,220,255,.20)"]] as const) {
+    for (const [dx, tint] of [[-off, "rgba(255,255,255,.20)"], [off, "rgba(0,0,0,.20)"]] as const) {
       ctx.save();
       ctx.globalAlpha *= 0.55;
       ctx.translate(dx, 0);
@@ -2244,7 +2244,7 @@ type WorkspaceId = "principiante" | "studio" | "nodi" | "3d" | "colore" | "audio
 const WORKSPACES: { id: WorkspaceId; label: string; desc: string }[] = [
   { id: "principiante", label: "Principiante", desc: "Timeline + preset in evidenza + demo guidata" },
   { id: "studio", label: "Studio", desc: "Timeline completa, catalogo effetti senza filtro" },
-  { id: "nodi", label: "Nodi", desc: "Grafo nodi compositing" },
+  { id: "nodi", label: "Nodi", desc: "Node graph — grafo nodi compositing" },
   { id: "3d", label: "3D", desc: "Scena 3D con camera e luci" },
   { id: "colore", label: "Colore", desc: "Timeline con catalogo filtrato su Color/grade e preset in evidenza" },
   { id: "audio", label: "Audio", desc: "Timeline con mixer evidenziato e portato in vista" },
