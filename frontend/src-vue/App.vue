@@ -172,7 +172,7 @@ onMounted(async () => {
     <span class="status" :class="{ off: !online }"><i></i>{{ online ? "Backend online" : "Backend offline" }}</span>
   </header>
 
-  <main>
+  <main :class="{ 'main-composite': view === 'composite' }">
     <section v-if="view === 'search' || view === 'images' || view === 'ai'" class="hero">
       <p class="eyebrow">Ricerca federata · ranking spiegabile · RL ensemble</p>
       <h1>Cerca ovunque.<br /><em>Capisci perché vince.</em></h1>
@@ -374,7 +374,7 @@ onMounted(async () => {
     <SettingsView v-if="view === 'settings'" @toast="toast" />
   </main>
 
-  <footer>
+  <footer v-if="view !== 'composite'">
     VTool {{ version }} · UI Vue 3 + Vite · API locale Python ·
     Scarica solo contenuti con diritti · Vision = oggetti/scena, mai identità ·
     <a href="/" >UI classica</a>

@@ -443,3 +443,129 @@ footer a{color:var(--fg);text-decoration:underline;text-underline-offset:3px}
   box-shadow:0 4px 16px rgba(0,0,0,.3)}
 .node:hover{border-color:var(--fg)}
 .node small{color:var(--mut);font-weight:450;font-size:11.5px}
+
+/* =====================================================================
+   UI2 — shell moderna + motion design (2026-12-25)
+   B/N professionale via variabili tema; transizioni 160–240ms ease-out,
+   micro hover/press sobri, indicatore nav animato, skeleton esistenti,
+   prefers-reduced-motion disattiva tutto. Niente loop decorativi.
+   ===================================================================== */
+:root{--ease:cubic-bezier(.22,.8,.3,1);--dur:.2s}
+body{font-size:14px}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--fg) 24%,transparent);
+  border-radius:7px;border:3px solid var(--bg)}
+::-webkit-scrollbar-track{background:transparent}
+button,a,input,select,textarea{transition:background-color .16s var(--ease),
+  border-color .16s var(--ease),color .16s var(--ease),opacity .16s var(--ease),
+  transform .12s var(--ease),box-shadow .18s var(--ease)}
+button:active:not(:disabled){transform:scale(.98)}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:4px}
+
+/* topbar: nav con indicatore attivo animato */
+.topbar{gap:18px;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.topbar nav{gap:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.topbar nav::-webkit-scrollbar{display:none}
+.topbar nav button{position:relative;flex:none;padding:7px 13px;border-radius:8px;
+  font-size:13.5px}
+.topbar nav button::after{content:"";position:absolute;left:13px;right:13px;
+  bottom:3px;height:2px;border-radius:2px;background:var(--fg);
+  transform:scaleX(0);transform-origin:left;transition:transform .22s var(--ease)}
+.topbar nav button.on{font-weight:650}
+.topbar nav button.on::after{transform:scaleX(1)}
+.brand{transition:opacity .16s var(--ease)}
+.brand:hover{opacity:.82}
+.status{flex:none}
+
+/* compositing = app a viewport pieno, niente colonna centrata */
+main.main-composite{max-width:none;margin:0;padding:0;
+  height:calc(100dvh - 56px);overflow:hidden}
+main.main-composite>*{height:100%}
+
+/* ingresso viste */
+@keyframes view-in{from{transform:translateY(7px)}}
+.hero,.panel,.chat-shell,.music-shell,.party-shell,.settings-shell,
+.cards .card,.ai-grid .metric{animation:view-in .24s var(--ease) both}
+.cards .card:nth-child(2){animation-delay:.03s}
+.cards .card:nth-child(3){animation-delay:.06s}
+.cards .card:nth-child(4){animation-delay:.09s}
+.cards .card:nth-child(5){animation-delay:.12s}
+.cards .card:nth-child(6){animation-delay:.15s}
+
+/* ricerca: hero più compatta e gerarchia chiara */
+.hero{padding:44px 0 4px}
+.hero h1{font-size:clamp(34px,4.4vw,50px)}
+.searchbar{border-radius:14px;padding:7px 7px 7px 18px;
+  box-shadow:0 1px 0 color-mix(in srgb,var(--fg) 6%,transparent)}
+.searchbar:focus-within{border-color:var(--fg);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 16%,transparent)}
+.cta{border-radius:9px;padding:10px 24px}
+.cta:hover{opacity:1;background:color-mix(in srgb,var(--acc) 84%,var(--bg))}
+.chips button:hover{transform:translateY(-1px)}
+.stats{gap:34px}
+.panel{border-radius:14px}
+.card{border-radius:13px;overflow:hidden;
+  transition:border-color .18s var(--ease),transform .18s var(--ease),
+    box-shadow .18s var(--ease)}
+.card:hover{transform:translateY(-3px);
+  box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.thumb img{transition:filter .25s var(--ease),transform .35s var(--ease)}
+.card:hover .thumb img{transform:scale(1.035)}
+.actions button,.ghost,.track-actions button{transition:background-color .15s var(--ease),
+  border-color .15s var(--ease),color .15s var(--ease),transform .12s var(--ease)}
+.bar i{transition:width .45s var(--ease)}
+.toast{animation:toast-in .24s var(--ease) both;border-radius:11px}
+@keyframes toast-in{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.alert{animation:view-in .22s var(--ease) both;border-radius:11px}
+.skeletons span{border-radius:13px}
+
+/* chat: altezza viewport, messaggi con ingresso morbido */
+.chat-shell{max-width:920px;height:calc(100dvh - 112px);min-height:480px;
+  margin-top:18px;border-radius:16px}
+.chat-messages{scroll-behavior:smooth}
+.msg{animation:view-in .22s var(--ease) both}
+.composer{border-radius:16px}
+.composer:focus-within{border-color:var(--fg);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--fg) 14%,transparent)}
+.composer .send:hover:not(:disabled){transform:scale(1.06)}
+.suggestions button:hover{transform:translateY(-1px)}
+
+/* musica / party / impostazioni: card coerenti, hover sobri */
+.music-shell,.party-shell,.settings-shell{margin-top:22px}
+.track-card{border-radius:13px;transition:border-color .18s var(--ease),
+  transform .18s var(--ease),box-shadow .18s var(--ease)}
+.track-card:hover{transform:translateY(-3px);
+  box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.cover-play{transition:opacity .18s var(--ease),transform .18s var(--ease)}
+.track-card:hover .cover-play{transform:scale(1.07)}
+.player-bar{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.theme-card,.setting,.party-box{transition:border-color .16s var(--ease),
+  background-color .16s var(--ease),transform .14s var(--ease)}
+.theme-card:hover{transform:translateY(-2px)}
+.group-tabs button{transition:background-color .16s var(--ease),
+  color .16s var(--ease),transform .12s var(--ease)}
+.switch{transition:background-color .2s var(--ease)}
+input[type=range]{accent-color:var(--fg);cursor:pointer}
+select,input[type=text],input[type=number],input[type=search],textarea{
+  border-radius:8px}
+select:focus,input:focus,textarea:focus{border-color:var(--fg)}
+
+@media(max-width:900px){
+  .topbar{gap:10px;padding:0 14px}
+  .brand small{display:none}
+  .status{display:none}
+  .hero{padding-top:30px}
+  .stats{gap:20px;flex-wrap:wrap}
+  .chat-shell{height:calc(100dvh - 96px)}
+  main.main-composite{height:calc(100dvh - 56px)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+  .chat-messages{scroll-behavior:auto}
+  button:active:not(:disabled),.card:hover,.track-card:hover,
+  .chips button:hover,.suggestions button:hover,.theme-card:hover,
+  .card:hover .thumb img,.composer .send:hover:not(:disabled){transform:none}
+  .skeletons span{animation:none!important}
+}

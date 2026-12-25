@@ -47,7 +47,7 @@ interface Project {
 interface ClipEntry { track: Track; clip: Clip }
 
 /* -------------------------------------------------------------- costanti */
-const HEADER_W = 168, RULER_H = 36, ROW_H = 64;
+const HEADER_W = 200, RULER_H = 40, ROW_H = 46;
 const STORAGE_KEY = "vtool-composite-project-v1";
 const HISTORY_CAP = 100;
 const PROP_DEFS: { name: PropName; label: string; min: number; max: number; step: number; unit: string }[] = [
@@ -1249,16 +1249,39 @@ function paintClip(ctx: CanvasRenderingContext2D, clip: Clip, W: number, H: numb
     return;
   }
   if (clip.kind === "title") {
-    const lines = (clip.text || clip.name).split("\n");
-    const longest = Math.max(1, ...lines.map(l => l.length));
-    const size = clamp(860 / (longest * 0.6), 26, 64);
-    ctx.fillStyle = clip.color === "#171717" ? "#f5f5f5" : clip.color;
-    ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
+    // Gerarchia vera: prima riga grande, sottotitolo piccolo, regola tra
+    // le due, piastra scura dietro: leggibile sopra skyline/sole, mai
+    // righe sovrapposte o stesso peso che si accavallano.
+    const lines = (clip.text || clip.name).split("\n").filter(l => l.trim());
+    const ink = clip.color === "#171717" ? "#f5f5f5" : clip.color;
+    const head = lines[0] || clip.name;
+    const sub = lines.slice(1).join(" · ");
+    const headSize = clamp(820 / Math.max(4, head.length * 0.62), 30, 58);
+    const subSize = clamp(headSize * 0.52, 17, 30);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    lines.forEach((line, i) =>
-      ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * size * 1.18));
-    ctx.fillRect(-70, lines.length * size * 0.62, 140, 3);
+    ctx.font = `800 ${headSize}px Inter, system-ui, sans-serif`;
+    const headW = ctx.measureText(head).width;
+    ctx.font = `600 ${subSize}px Inter, system-ui, sans-serif`;
+    const subW = sub ? ctx.measureText(sub).width : 0;
+    const plateW = Math.min(W - 64, Math.max(headW, subW) + 72);
+    const plateH = sub ? headSize + subSize + 58 : headSize + 44;
+    ctx.fillStyle = "rgba(0,0,0,.58)";
+    ctx.beginPath();
+    ctx.roundRect(-plateW / 2, -plateH / 2, plateW, plateH, 10);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.28)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.font = `800 ${headSize}px Inter, system-ui, sans-serif`;
+    ctx.fillText(head, 0, sub ? -plateH / 2 + 26 + headSize / 2 : 0);
+    if (sub) {
+      const ruleY = -plateH / 2 + 26 + headSize + 13;
+      ctx.fillRect(-44, ruleY, 88, 3);
+      ctx.font = `600 ${subSize}px Inter, system-ui, sans-serif`;
+      ctx.fillText(sub, 0, ruleY + 16 + subSize / 2);
+    }
     return;
   }
   if (clip.kind === "adjustment") {
@@ -1283,15 +1306,10 @@ function paintClip(ctx: CanvasRenderingContext2D, clip: Clip, W: number, H: numb
   sky.addColorStop(1, gray(base - 12));
   ctx.fillStyle = sky;
   ctx.fillRect(-W / 2, -H / 2, W, H);
-  const sunX = -W / 2 + 140 + rand() * (W - 280) + Math.sin(sourceTime * 0.35) * 26;
-  const sunY = -H / 2 + 86 + rand() * 90;
-  const sunR = 30 + rand() * 26;
-  const halo = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, sunR * 3.2);
-  halo.addColorStop(0, "rgba(255,255,255,.55)");
-  halo.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath(); ctx.arc(sunX, sunY, sunR * 3.2, 0, 7); ctx.fill();
-  ctx.fillStyle = gray(232);
+  const sunX = -W / 2 + 150 + rand() * (W - 300) + Math.sin(sourceTime * 0.35) * 18;
+  const sunY = -H / 2 + 74 + rand() * 56;
+  const sunR = 20 + rand() * 14;
+  ctx.fillStyle = gray(238);
   ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, 7); ctx.fill();
   // skyline / forme dal seed del nome, deriva lenta col source time
   const drift = (sourceTime * 14) % 90;
@@ -1302,10 +1320,10 @@ function paintClip(ctx: CanvasRenderingContext2D, clip: Clip, W: number, H: numb
     const bh = 90 + rand() * 230;
     ctx.fillStyle = gray(base - 6 + rand() * 30);
     ctx.fillRect(x, H / 2 - bh, bw, bh);
-    ctx.fillStyle = "rgba(255,255,255,.75)";
-    for (let wy = H / 2 - bh + 14; wy < H / 2 - 16; wy += 22)
-      for (let wx = x + 9; wx < x + bw - 10; wx += 18)
-        if (rand() > 0.55) ctx.fillRect(wx, wy, 7, 10);
+    ctx.fillStyle = "rgba(255,255,255,.5)";
+    for (let wy = H / 2 - bh + 16; wy < H / 2 - 18; wy += 26)
+      for (let wx = x + 10; wx < x + bw - 12; wx += 22)
+        if (rand() > 0.72) ctx.fillRect(wx, wy, 6, 9);
     x += bw + 6 + rand() * 22;
   }
   ctx.fillStyle = "rgba(0,0,0,.55)";
@@ -2236,6 +2254,12 @@ function setTab(tab: "timeline" | "nodi" | "3d" | "pacchetti" | "modelli") {
   activeTab.value = tab;
   void nextTick(() => { draw(); drawNodesPreview(); draw3d(); });
 }
+// Deep-link: /app/?view=composite&ctab=nodi|3d|pacchetti|modelli
+onMounted(() => {
+  const ctab = new URLSearchParams(location.search).get("ctab");
+  if (ctab === "nodi" || ctab === "3d" || ctab === "pacchetti"
+      || ctab === "modelli") setTab(ctab);
+});
 
 /* ==================================================== WORKSPACE / GUIDA /
  * MODELLI AI / PRODUZIONE (aggiunte: stato locale, comandi CLI veri da
@@ -2251,8 +2275,13 @@ const WORKSPACES: { id: WorkspaceId; label: string; desc: string }[] = [
 ];
 const workspace = ref<WorkspaceId>("studio");
 const GUIDE_KEY = "vtool-composite-guide-dismissed-v1";
+// Editor pulito all'apertura: la guida demo si apre dal workspace
+// Principiante (o con ?guide=1), non copre l'inspector di default.
 const guideOpen = ref((() => {
-  try { return localStorage.getItem(GUIDE_KEY) !== "1"; } catch { return true; }
+  try {
+    return new URLSearchParams(location.search).get("guide") === "1"
+      || localStorage.getItem(GUIDE_KEY) === "show";
+  } catch { return false; }
 })());
 function closeGuide() {
   guideOpen.value = false;
@@ -2352,7 +2381,7 @@ const AI_MODELS: AiModel[] = [
     note: "Scontorno e maschere automatiche su CPU, senza cloud." },
 ];
 const ramGb = ref(16);
-const vramGb = ref(6);
+const vramGb = ref(8); // RTX 4060 Laptop di Francy: profilo di partenza
 function modelRuns(model: AiModel): boolean {
   if (model.kind !== "LLM") return true; // Whisper/U2-Net girano su CPU
   return ramGb.value >= model.minRamGb
@@ -4007,9 +4036,8 @@ function endNodeDrag() { nodeDrag = null; }
   <section class="editor" aria-label="Editor timeline VTool">
     <header class="top">
       <div class="title-block">
-        <h2>Editor timeline <span class="tag">Compositing B/N</span></h2>
-        <p>Montaggio multi-traccia con keyframe, effetti, transizioni e mixer.
-          Preview canvas reale della timeline; media demo come pattern B/N dal nome clip.</p>
+        <h2>Compositing <span class="tag">Editor timeline</span></h2>
+        <p>Multi-traccia · keyframe · effetti · transizioni · mixer · preview canvas reale</p>
       </div>
       <div class="project-controls">
         <label>Progetto
@@ -4036,14 +4064,6 @@ function endNodeDrag() { nodeDrag = null; }
       </div>
     </header>
 
-    <div class="workspace-bar" role="group" aria-label="Workspace editor">
-      <span class="workspace-label">Workspace</span>
-      <button v-for="ws in WORKSPACES" :key="ws.id" type="button" class="btn small"
-              :class="{ active: workspace === ws.id }" :aria-pressed="workspace === ws.id"
-              :title="ws.desc" @click="setWorkspace(ws.id)">{{ ws.label }}</button>
-      <span class="dim small">{{ WORKSPACES.find(w => w.id === workspace)?.desc }}</span>
-    </div>
-
     <div class="tabs" role="tablist" aria-label="Viste compositing">
       <button type="button" role="tab" class="tab-btn" :class="{ active: activeTab === 'timeline' }"
               :aria-selected="activeTab === 'timeline'" title="Editor timeline multi-traccia"
@@ -4062,7 +4082,13 @@ function endNodeDrag() { nodeDrag = null; }
               :aria-selected="activeTab === 'modelli'"
               title="Modelli AI locali: profilo hardware, modello consigliato, dimensioni e requisiti veri"
               @click="setTab('modelli')">Modelli AI</button>
-      <span class="tagline">Compositing open source gratuito, niente abbonamento</span>
+      <span class="tabs-spacer" aria-hidden="true"></span>
+      <div class="workspace-bar" role="group" aria-label="Workspace editor">
+        <span class="workspace-label">Workspace</span>
+        <button v-for="ws in WORKSPACES" :key="ws.id" type="button" class="btn small ws-btn"
+                :class="{ active: workspace === ws.id }" :aria-pressed="workspace === ws.id"
+                :title="ws.desc" @click="setWorkspace(ws.id)">{{ ws.label }}</button>
+      </div>
     </div>
 
     <section v-if="guideOpen" class="guide-banner" aria-label="Progetto demo guidato">
@@ -4107,6 +4133,7 @@ function endNodeDrag() { nodeDrag = null; }
     <template v-if="activeTab === 'timeline'">
 
     <nav class="toolbar" aria-label="Strumenti timeline">
+      <span class="tool-group" role="group" aria-label="Editing">
       <button type="button" class="btn primary" :title="playing ? 'Pausa (Spazio)' : 'Play (Spazio)'"
               @click="togglePlay">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? ICONS.pause : ICONS.play" /></svg>
@@ -4118,7 +4145,7 @@ function endNodeDrag() { nodeDrag = null; }
       </button>
       <button type="button" class="btn" :disabled="!selectedIds.length"
               title="Ripple delete: elimina e chiude il buco" @click="deleteSelected(true)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.ripple" /></svg>Ripple delete
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.ripple" /></svg>Ripple
       </button>
       <button type="button" class="btn" :disabled="!selectedIds.length"
               title="Duplica selezione (Ctrl/Cmd+D)" @click="duplicateSelected">
@@ -4128,7 +4155,9 @@ function endNodeDrag() { nodeDrag = null; }
               title="Elimina selezione e clip linkata (Delete)" @click="deleteSelected(false)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.trash" /></svg>Elimina
       </button>
+      </span>
       <span class="sep" aria-hidden="true"></span>
+      <span class="tool-group" role="group" aria-label="Aggiungi">
       <button type="button" class="btn" title="Aggiungi clip titolo al playhead" @click="addClip('title')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.plus" /></svg>Titolo
       </button>
@@ -4155,7 +4184,9 @@ function endNodeDrag() { nodeDrag = null; }
               title="Scomponi la compound selezionata nelle clip originali" @click="decompose">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.decompose" /></svg>Scomponi
       </button>
+      </span>
       <span class="sep" aria-hidden="true"></span>
+      <span class="tool-group" role="group" aria-label="Snap e history">
       <button type="button" class="btn" :class="{ active: snapOn }" :aria-pressed="snapOn"
               title="Snap magnetico a bordi clip, marker e playhead" @click="snapOn = !snapOn">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.magnet" /></svg>
@@ -4167,7 +4198,10 @@ function endNodeDrag() { nodeDrag = null; }
       <button type="button" class="btn" :disabled="!redoStack.length" title="Redo (Ctrl+Y)" @click="redo">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.redo" /></svg>Redo
       </button>
-      <span class="sep" aria-hidden="true"></span>
+      </span>
+      <details class="tool-menu">
+        <summary class="btn" title="Export progetto/OTIO/EDL/FCPXML/PNG e import progetto/OTIO/PSD">Export / Import <span class="chev" aria-hidden="true">▾</span></summary>
+        <div class="tool-menu-pop" role="group" aria-label="Export e import">
       <button type="button" class="btn" title="Scarica il progetto completo (.vtoolproj JSON)"
               @click="exportProject">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.download" /></svg>Export progetto
@@ -4192,6 +4226,8 @@ function endNodeDrag() { nodeDrag = null; }
       <button type="button" class="btn" title="Scarica il frame corrente come PNG 960×540" @click="exportPng">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.image" /></svg>Frame PNG
       </button>
+        </div>
+      </details>
       <input ref="fileInput" type="file" accept=".vtoolproj,.otio,.json,application/json"
              class="hidden-input" aria-label="File progetto o OTIO da importare" @change="onImportFile" />
       <input ref="psdInput" type="file" accept=".psd,image/vnd.adobe.photoshop"
@@ -4214,43 +4250,8 @@ function endNodeDrag() { nodeDrag = null; }
     <div class="main-grid">
       <aside id="composite-left-panel" class="left-panel card"
              :class="{ 'panel-highlight': workspace === 'principiante' || workspace === 'colore' }"
-             aria-label="Strumenti, preset e catalogo effetti">
-        <h3>Strumenti</h3>
-        <div class="tools-grid">
-          <button type="button" class="btn small" title="Aggiungi clip titolo al playhead"
-                  @click="addClip('title')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.plus" /></svg>Titolo</button>
-          <button type="button" class="btn small" title="Aggiungi solido overlay al playhead"
-                  @click="addClip('solid')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.plus" /></svg>Solido</button>
-          <button type="button" class="btn small" title="Aggiungi adjustment layer al playhead"
-                  @click="addClip('adjustment')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.plus" /></svg>Adjustment</button>
-          <button type="button" class="btn small" title="Aggiungi marker al playhead (M)"
-                  @click="addMarker">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.marker" /></svg>Marker</button>
-          <button type="button" class="btn small" :disabled="!canSplit"
-                  title="Dividi la clip selezionata al playhead (S)" @click="splitAtPlayhead">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.split" /></svg>Split</button>
-          <button type="button" class="btn small"
-                  title="Transizione al taglio della clip selezionata o più vicino al playhead"
-                  @click="addTransition">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.transition" /></svg>Transizione</button>
-          <button type="button" class="btn small" :disabled="!selectedIds.length"
-                  title="Precomp: raggruppa la selezione (Shift+click, stessa traccia) in una compound"
-                  @click="precomp">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.precomp" /></svg>Precomp</button>
-          <button type="button" class="btn small" :disabled="sel?.clip.kind !== 'compound'"
-                  title="Scomponi la compound selezionata nelle clip originali" @click="decompose">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.decompose" /></svg>Scomponi</button>
-          <button type="button" class="btn small" :disabled="!selectedIds.length"
-                  title="Duplica selezione (Ctrl/Cmd+D)" @click="duplicateSelected">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.duplicate" /></svg>Duplica</button>
-          <button type="button" class="btn small" :disabled="!selectedIds.length"
-                  title="Ripple delete: elimina e chiude il buco sulla traccia"
-                  @click="deleteSelected(true)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS.ripple" /></svg>Ripple delete</button>
-        </div>
+             aria-label="Libreria effetti: preset e catalogo">
+        <h3>Libreria effetti</h3>
         <p v-if="sel" class="dim small target-clip">Preset ed effetti si applicano a
           <strong>{{ sel.clip.name }}</strong> ({{ sel.track.name }}).</p>
         <p v-else class="dim small target-clip">Seleziona una clip in timeline:
@@ -4632,7 +4633,6 @@ function endNodeDrag() { nodeDrag = null; }
             <div class="track-head">
               <div class="track-name" :title="track.name">
                 <strong>{{ track.name }}</strong>
-                <span class="track-kind">{{ track.kind }}</span>
               </div>
               <div class="track-controls">
                 <button type="button" class="mini" :class="{ active: track.muted }"
@@ -4648,7 +4648,7 @@ function endNodeDrag() { nodeDrag = null; }
                        min="-60" max="12" step="0.5" class="head-gain"
                        :title="`Gain traccia ${track.gainDb} dB`" aria-label="Gain traccia audio"
                        @change="commit" />
-                <span v-else class="dim small">{{ track.clips.length }} clip</span>
+                <span class="track-kind">{{ track.kind }}</span>
               </div>
             </div>
             <div class="lane" :data-track-id="track.id" :style="{ width: `${contentW}px` }"
@@ -4659,6 +4659,7 @@ function endNodeDrag() { nodeDrag = null; }
                      disabled: !clip.enabled,
                      light: ['#f5f5f5', '#d4d4d4', '#a3a3a3'].includes(clip.color),
                      adjustment: clip.kind === 'adjustment',
+                     audio: track.kind === 'audio',
                      compound: clip.kind === 'compound',
                    }"
                    :style="{
@@ -4690,7 +4691,7 @@ function endNodeDrag() { nodeDrag = null; }
                       :class="{ selected: selectedTransition?.transitionId === tr.id }"
                       :style="{
                         left: `${tr.at * pxPerSec}px`,
-                        width: `${Math.max(30, tr.duration * pxPerSec)}px`,
+                        width: `${Math.max(38, tr.duration * pxPerSec)}px`,
                       }"
                       :title="`Transizione ${tr.kind} a ${formatTC(tr.at, project.fps)} · ${tr.duration.toFixed(2)}s — click per modificare`"
                       @pointerdown.stop="selectedTransition = { trackId: track.id, transitionId: tr.id }">
@@ -4702,6 +4703,11 @@ function endNodeDrag() { nodeDrag = null; }
       </div>
     </section>
 
+    <details class="more-drawer">
+      <summary><strong>Produzione · Scorciatoie · Limiti e formati</strong>
+        <span class="dim small">render queue, proxy, cache, collect, versioni — si apre sopra la timeline, senza spostarla</span>
+        <span class="chev" aria-hidden="true">▴</span></summary>
+      <div class="more-body">
     <details id="composite-produzione" class="card production-card" open>
       <summary>
         <span class="production-title">Produzione</span>
@@ -4872,6 +4878,8 @@ function endNodeDrag() { nodeDrag = null; }
         </ul>
       </section>
     </div>
+      </div>
+    </details>
 
     </template>
 
@@ -5271,7 +5279,7 @@ function endNodeDrag() { nodeDrag = null; }
                   :class="{ active: ramGb === gb }" :aria-pressed="ramGb === gb"
                   @click="ramGb = gb">{{ gb }} GB</button>
           <span class="workspace-label">VRAM GPU</span>
-          <button v-for="gb in [0, 6, 12, 24]" :key="`vram-${gb}`" type="button" class="btn small"
+          <button v-for="gb in [0, 6, 8, 12, 24]" :key="`vram-${gb}`" type="button" class="btn small"
                   :class="{ active: vramGb === gb }" :aria-pressed="vramGb === gb"
                   @click="vramGb = gb">{{ gb === 0 ? "Nessuna" : `${gb} GB` }}</button>
         </div>
@@ -5284,35 +5292,33 @@ function endNodeDrag() { nodeDrag = null; }
           {{ recommendedModel.status === "full" ? "già incluso nel Full" : "model pack separato pianificato" }}).
         </p>
 
-        <div class="models-table-wrap">
-          <table class="models-table">
-            <thead>
-              <tr><th>Modello</th><th>Tipo</th><th>Dimensione stimata</th><th>Parti &lt; 1,9 GiB</th>
-                <th>Requisiti</th><th>Licenza</th><th>Stato</th><th>Sul tuo profilo</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="model in AI_MODELS" :key="model.id"
-                  :class="{ recommended: model.id === recommendedModel.id,
-                            'not-runnable': !modelRuns(model) }">
-                <td><strong>{{ model.name }}</strong><small class="dim model-note">{{ model.note }}</small></td>
-                <td>{{ model.kind }}</td>
-                <td class="mono">{{ fmtModelSize(model.sizeGb) }}</td>
-                <td class="mono">{{ model.status === "full" ? "1 (nel Full)" : modelParts(model) }}</td>
-                <td>{{ modelReq(model) }}</td>
-                <td>{{ model.license }}</td>
-                <td><span class="badge" :class="{ rust: model.status === 'pack' }">
-                  {{ model.status === "full" ? "Incluso nel Full" : "Model pack separato pianificato" }}</span></td>
-                <td>
-                  <span v-if="model.id === recommendedModel.id" class="badge solid">Consigliato</span>
-                  <span v-else-if="!modelRuns(model)" class="badge rust">Non gira sul tuo profilo</span>
-                  <span v-else class="dim small">Gira</span>
-                  <button v-if="model.status === 'pack'" type="button" class="btn small model-copy"
-                          :title="`Copia: ${modelDownloadCommand(model)}`"
-                          @click="copyCommand(modelDownloadCommand(model))">Copia comando</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="model-list">
+          <article v-for="model in AI_MODELS" :key="model.id" class="model-card"
+                   :class="{ recommended: model.id === recommendedModel.id,
+                             'not-runnable': !modelRuns(model) }">
+            <header class="model-card-head">
+              <strong>{{ model.name }}</strong>
+              <span class="badge">{{ model.kind }}</span>
+              <span class="badge" :class="{ rust: model.status === 'pack' }">
+                {{ model.status === "full" ? "Incluso nel Full" : "Model pack separato pianificato" }}</span>
+            </header>
+            <p class="model-note">{{ model.note }}</p>
+            <dl class="model-meta">
+              <div><dt>Dimensione</dt><dd class="mono nowrap">{{ fmtModelSize(model.sizeGb) }}</dd></div>
+              <div><dt>Parti &lt; 1,9 GiB</dt>
+                <dd class="mono nowrap">{{ model.status === "full" ? "1 · nel Full" : modelParts(model) }}</dd></div>
+              <div><dt>Requisiti</dt><dd>{{ modelReq(model) }}</dd></div>
+              <div><dt>Licenza</dt><dd class="nowrap">{{ model.license }}</dd></div>
+            </dl>
+            <footer class="model-card-foot">
+              <span v-if="model.id === recommendedModel.id" class="badge solid">Consigliato sul tuo profilo</span>
+              <span v-else-if="!modelRuns(model)" class="badge rust">Non gira sul tuo profilo</span>
+              <span v-else class="badge">Gira sul tuo profilo</span>
+              <button v-if="model.status === 'pack'" type="button" class="btn small model-copy"
+                      :title="`Copia: ${modelDownloadCommand(model)}`"
+                      @click="copyCommand(modelDownloadCommand(model))">Copia comando</button>
+            </footer>
+          </article>
         </div>
 
         <div class="strat" aria-label="Inferenza stratificata MoE GPU RAM SSD">
@@ -5725,8 +5731,11 @@ function endNodeDrag() { nodeDrag = null; }
 
 <style scoped>
 .editor {
-  --bg: #0c0c0c; --panel: #141414; --panel2: #1a1a1a; --panel3: #212121;
-  --line: #2b2b2b; --line2: #3d3d3d; --fg: #f5f5f5; --mut: #a8a8a8; --dim: #7a7a7a;
+  /* Tema globale ereditato (Noir/Paper/Graphite/Silver/Pure/Newsprint):
+     --bg/--fg/--mut/--line/--panel/--panel2 arrivano da themes.ts. */
+  --panel3: color-mix(in srgb, var(--fg) 13%, var(--panel2));
+  --line2: color-mix(in srgb, var(--fg) 34%, var(--bg));
+  --dim: color-mix(in srgb, var(--fg) 54%, var(--bg));
   margin-top: 24px; padding: 18px; border: 1px solid var(--line); border-radius: 14px;
   background: var(--bg); color: var(--fg);
   font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -6346,4 +6355,410 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--line2);
   border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .job-main { display: grid; gap: 5px; justify-items: start; min-width: 0; }
 .version-row { align-items: center; }
+
+/* =====================================================================
+   UI2 — editor a viewport pieno + motion design (2026-12-25)
+   Sovrascrive il layout "pagina lunga": header/tabs/toolbar compatti,
+   preview centrale limitata in altezza, timeline ancorata in basso
+   sempre visibile, scroll SOLO dentro i pannelli. B/N via variabili
+   tema globali (funziona anche Paper/Silver/Newsprint chiari).
+   ===================================================================== */
+.editor {
+  --ease: cubic-bezier(.22, .8, .3, 1);
+  position: relative; height: 100%; min-height: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  margin: 0; padding: 10px 14px 8px; border: 0; border-radius: 0;
+  background: var(--bg); overflow: hidden;
+  font-size: 13.5px;
+  animation: ed-in .24s var(--ease) both;
+}
+@keyframes ed-in { from { transform: translateY(5px); } }
+.editor ::-webkit-scrollbar { width: 10px; height: 10px; }
+.editor ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 26%, transparent);
+  border-radius: 6px; border: 2px solid var(--bg); }
+.editor ::-webkit-scrollbar-track { background: transparent; }
+.editor h3 { font-size: 12px; letter-spacing: .09em; }
+.badge { font-size: 10.5px; padding: 2px 8px; }
+.small { font-size: 12.5px; }
+
+/* header progetto: una riga */
+.top { flex: none; flex-wrap: nowrap; align-items: center; gap: 18px; }
+.title-block { display: flex; align-items: baseline; gap: 14px; max-width: none; min-width: 0; }
+.editor h2 { font-size: 19px; white-space: nowrap; }
+.title-block p { margin: 0; font-size: 12.5px; color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-controls { flex-wrap: nowrap; align-items: center; margin-left: auto; }
+.project-controls label { display: flex; align-items: center; gap: 7px;
+  font-size: 12px; white-space: nowrap; }
+.project-controls input[type="text"] { width: 230px; }
+.project-controls select { width: auto; }
+.autosave { padding: 0; white-space: nowrap; }
+@media (max-width: 1500px) { .title-block p { display: none; } }
+@media (max-width: 1180px) { .autosave { display: none; }
+  .project-controls input[type="text"] { width: 170px; } }
+
+/* tabs: TUTTE e 5 visibili + workspace a destra, indicatore animato */
+.tabs { flex: none; flex-wrap: nowrap; gap: 4px; margin: 0; padding: 5px;
+  border-radius: 11px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab-btn { position: relative; flex: none; min-height: 34px; padding: 6px 16px;
+  border-color: transparent; background: transparent; font-size: 13.5px;
+  transition: background .18s var(--ease), color .18s var(--ease),
+    transform .12s var(--ease); }
+.tab-btn::after { content: ""; position: absolute; left: 14px; right: 14px;
+  bottom: 4px; height: 2px; border-radius: 2px; background: currentColor;
+  transform: scaleX(0); transform-origin: left;
+  transition: transform .22s var(--ease); }
+.tab-btn:hover { background: var(--panel3); border-color: transparent; }
+.tab-btn.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tab-btn.active::after { transform: scaleX(1); }
+.tab-btn:active, .btn:active:not(:disabled), .mini:active { transform: scale(.97); }
+.tabs-spacer { flex: 1 1 12px; min-width: 8px; }
+.workspace-bar { display: flex; align-items: center; gap: 4px; flex: none;
+  padding-left: 12px; border-left: 1px solid var(--line); }
+.workspace-label { font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--dim); margin-right: 4px; }
+.ws-btn { border-color: transparent; background: transparent; color: var(--mut); }
+.ws-btn:hover:not(:disabled) { background: var(--panel3); color: var(--fg); }
+.ws-btn.active { background: var(--panel3); color: var(--fg);
+  border-color: var(--line2); box-shadow: inset 0 -2px 0 var(--fg); }
+@media (max-width: 1240px) { .workspace-label { display: none; }
+  .ws-btn { padding: 4px 7px; } .tab-btn { padding: 6px 11px; } }
+
+/* guida demo: overlay, non ruba layout alla timeline */
+.guide-banner { position: absolute; z-index: 55; top: 104px; right: 14px;
+  width: min(560px, calc(100% - 28px)); max-height: calc(100% - 130px);
+  overflow: auto; background: var(--panel); border: 1px solid var(--line2);
+  border-radius: 14px; padding: 16px 18px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  animation: pop-in .22s var(--ease) both; }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(.99); } }
+
+/* toolbar UNICA raggruppata, una riga */
+.toolbar { flex: none; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 6px 8px;
+  border-radius: 11px; }
+.tool-group { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.toolbar .btn { min-height: 32px; padding: 5px 9px; font-size: 12.5px;
+  border-color: transparent; background: transparent; }
+.toolbar .btn:hover:not(:disabled) { background: var(--panel3); border-color: var(--line); }
+.toolbar .btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.toolbar .btn.active { background: var(--panel3); color: var(--fg);
+  border-color: var(--line2); box-shadow: inset 0 -2px 0 var(--fg); }
+.sep { height: 22px; margin: 0 2px; flex: none; }
+.tool-menu { position: relative; flex: none; margin-left: auto; }
+.tool-menu summary { list-style: none; cursor: pointer; }
+.tool-menu summary::-webkit-details-marker { display: none; }
+.tool-menu .chev { transition: transform .18s var(--ease); display: inline-block; }
+.tool-menu[open ] .chev { transform: rotate(180deg); }
+.tool-menu-pop { position: absolute; z-index: 60; right: 0; top: calc(100% + 8px);
+  display: grid; gap: 2px; min-width: 248px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  animation: pop-in .18s var(--ease) both; }
+.tool-menu-pop .btn { justify-content: flex-start; width: 100%; min-height: 34px;
+  font-size: 13px; }
+@media (max-width: 1320px) {
+  .toolbar { flex-wrap: wrap; }
+  .tool-menu { margin-left: 0; }
+}
+
+/* statusbar: una riga, ellipsis */
+.statusbar { flex: none; flex-wrap: nowrap; gap: 8px 20px; padding: 0 2px;
+  border: 0; font-size: 12.5px; overflow: hidden; white-space: nowrap; }
+.statusbar > span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .statusbar .dim { display: none; } }
+
+/* griglia principale: riempie lo spazio, pannelli con scroll interno */
+.main-grid { flex: 1 1 auto; min-height: 0; margin: 0; gap: 10px;
+  grid-template-columns: 254px minmax(0, 1fr) 334px; align-items: stretch; }
+.left-panel, .right-col { position: static; max-height: none; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; }
+.left-panel { padding: 14px; }
+.left-panel h4 { margin-top: 18px; }
+.catalog { max-height: none; }
+.preview-col { display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; }
+.preview-head { flex: none; margin-bottom: 8px; }
+.preview-head h3 { margin: 0; }
+.preview-wrap { flex: 1 1 auto; min-height: 0; display: grid; place-items: center;
+  background: #050505; border-color: var(--line); border-radius: 9px; }
+.preview-wrap canvas { width: auto; height: auto; max-width: 100%;
+  max-height: 100%; aspect-ratio: 16 / 9; }
+.transport { flex: none; flex-wrap: nowrap; margin-top: 9px; padding: 7px 10px;
+  border: 0; background: transparent; }
+.transport .tc { font-size: 18px; font-variant-numeric: tabular-nums; }
+.preview-col .note { display: none; }
+.right-col { display: block; padding-right: 0; }
+.right-col > * + * { margin-top: 10px; }
+.card { border-radius: 12px; padding: 14px; }
+.btn { transition: background .16s var(--ease), border-color .16s var(--ease),
+  color .16s var(--ease), transform .12s var(--ease); }
+.btn.primary, .btn.active, .mini.active, .key-btn.active {
+  background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn.primary:hover:not(:disabled), .btn.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 84%, var(--bg)); }
+.editor input[type="text"], .editor input[type="number"],
+.editor input[type="search"], .editor select, .editor textarea {
+  background: var(--bg); border-color: var(--line2); min-height: 33px; }
+.catalog, .kf-lane { background: var(--bg); }
+.catalog-item { transition: background .15s var(--ease), transform .12s var(--ease); }
+.catalog-item:hover { transform: translateX(2px); }
+.prop-row { grid-template-columns: 92px minmax(0, 1fr) 88px 30px; }
+.prop-row > label, .kf-label { font-size: 12.5px; }
+
+/* timeline ancorata in basso */
+.timeline-card { flex: none; margin: 0; padding: 8px 10px 10px; }
+.timeline-head { flex-wrap: nowrap; gap: 14px; margin-bottom: 7px; }
+.timeline-head p { flex: 1 1 auto; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+.zoom { flex: none; }
+.tl-scroll { height: 306px; max-height: 38vh; background: var(--bg); }
+.ruler-row { height: 38px; background: var(--panel); }
+.ruler-corner { flex-basis: 188px; width: 188px; background: var(--panel2);
+  font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tick { height: 8px; border-left-color: var(--line2); }
+.tick small { top: -35px; left: 5px; font-size: 11px; color: var(--mut); }
+.marker { top: auto; bottom: 3px; font-size: 11px; padding: 1px 7px 1px 3px;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px;
+  color: var(--fg); transition: background .15s var(--ease); }
+.marker:hover { background: var(--panel3); color: var(--fg); }
+.marker i { width: 8px; height: 8px; background: var(--fg); border-color: var(--bg); }
+.track-row { height: 54px; }
+.track-head { flex-basis: 188px; width: 188px; padding: 6px 10px; gap: 5px;
+  background: var(--panel2); }
+.track-name strong { font-size: 13px; }
+.track-kind { margin-left: auto; font-size: 10px; color: var(--dim); }
+.lane { height: 54px; background-color: var(--bg);
+  background-image: linear-gradient(to right,
+    color-mix(in srgb, var(--fg) 9%, transparent) 1px, transparent 1px); }
+.track-row:nth-child(even) .lane {
+  background-color: color-mix(in srgb, var(--fg) 3.5%, var(--bg)); }
+.track-row.locked .lane { background-color: color-mix(in srgb, var(--fg) 2%, var(--bg)); }
+.playhead { background: var(--fg); transition: none; will-change: left; }
+.playhead::before { border-top-color: var(--fg); }
+.clip { top: 5px; bottom: 5px; border-radius: 8px;
+  transition: box-shadow .15s var(--ease), filter .15s var(--ease); }
+.clip:hover { filter: brightness(1.14); }
+.clip.selected { box-shadow: inset 0 0 0 2px var(--fg), 0 0 0 1px var(--bg); }
+.clip-main { padding: 6px 14px 3px; gap: 2px; }
+.clip-main strong { font-size: 12.5px; }
+.clip-main small { font-size: 11px; opacity: .85; }
+.wave { height: 15px; bottom: 3px; }
+/* badge transizione: chip in basso al taglio, NON copre il nome clip */
+.transition { top: auto; bottom: 3px; height: 17px; padding: 0 9px;
+  transform: translateX(-50%); clip-path: none; border-radius: 999px;
+  border: 1px solid rgba(0,0,0,.55); background: #e8e8e8; color: #111;
+  font-size: 9.5px; letter-spacing: .05em;
+  transition: background .15s var(--ease), transform .12s var(--ease); }
+.transition:hover { background: #fff; }
+.transition.selected { background: #fff; box-shadow: 0 0 0 2px var(--fg); }
+@media (max-width: 1300px) { .timeline-head p { display: none; } }
+
+/* drawer produzione/scorciatoie: barra slim + pannello overlay */
+.more-drawer { flex: none; position: relative; }
+.more-drawer > summary { display: flex; align-items: center; gap: 12px;
+  padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); cursor: pointer; list-style: none; font-size: 13px;
+  transition: background .16s var(--ease), border-color .16s var(--ease); }
+.more-drawer > summary::-webkit-details-marker { display: none; }
+.more-drawer > summary:hover { background: var(--panel2); border-color: var(--line2); }
+.more-drawer > summary .chev { margin-left: auto; transition: transform .2s var(--ease); }
+.more-drawer[open ] > summary .chev { transform: rotate(180deg); }
+.more-body { position: absolute; z-index: 50; left: 0; right: 0;
+  bottom: calc(100% + 8px); max-height: min(66vh, 640px); overflow: auto;
+  display: grid; gap: 10px; padding: 10px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 14px;
+  box-shadow: 0 28px 70px rgba(0,0,0,.5);
+  animation: drawer-in .22s var(--ease) both; }
+@keyframes drawer-in { from { opacity: 0; transform: translateY(10px); } }
+.more-body .bottom-grid { margin-top: 0; }
+.view-footer { flex: none; margin: 0; padding: 2px 2px 0; border: 0; font-size: 11.5px; }
+
+/* viste Nodi / 3D / Pacchetti / Modelli: scroll interno, niente pagina lunga */
+.nodes-view, .view-3d, .packs-view, .models-view {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  margin: 0; padding-right: 2px; animation: ed-in .22s var(--ease) both; }
+.nodes-view { display: flex; flex-direction: column; overflow: hidden; }
+.view-toolbar { flex: none; margin: 0 0 10px; padding: 8px 10px; }
+.nodes-grid { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+.graph-wrap { min-height: 0; background: var(--bg); display: grid; }
+.graph { width: 100%; height: 100%; min-height: 320px; }
+.node-box { fill: var(--panel2); stroke: var(--line2); }
+.node-head { fill: var(--panel3); }
+.node-label { fill: var(--fg); font-size: 13px; }
+.node-kind { fill: var(--dim); font-size: 10px; }
+.port-label { fill: var(--mut); font-size: 11px; }
+.edge { stroke: var(--dim); }
+.edge.selected, .edge.pending { stroke: var(--fg); }
+.graph-node.selected .node-box { stroke: var(--fg); }
+.nodes-side { min-height: 0; overflow-y: auto; align-content: start; }
+.view-3d { display: flex; flex-direction: column; overflow: hidden; }
+.view-3d .preview-col { min-height: 0; }
+.view-3d .right-col { overflow-y: auto; }
+.layer-row.selected .layer-name { border-color: var(--fg);
+  box-shadow: inset 3px 0 0 var(--fg); }
+.packs-grid { align-items: start; }
+.packs-bar-fill { background: var(--fg); }
+.packs-bar-marker.budget { border-left-color: var(--fg); }
+.packs-view .pack-row.selected { border-color: var(--fg); }
+.packs-view .pack-row { transition: background .15s var(--ease),
+  border-color .15s var(--ease); }
+
+/* modelli AI: card moderne, niente colonne strette/wrap a metà parola */
+.models-view .card { padding: 18px; }
+.models-view h3 { font-size: 15px; text-transform: none; letter-spacing: -.01em; }
+.model-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px; margin-top: 14px; }
+.model-card { display: grid; gap: 10px; align-content: start; padding: 16px;
+  border: 1px solid var(--line); border-radius: 13px; background: var(--panel2);
+  transition: border-color .16s var(--ease), transform .16s var(--ease),
+    background .16s var(--ease); }
+.model-card:hover { border-color: var(--line2); transform: translateY(-2px); }
+.model-card.recommended { border-color: var(--fg);
+  box-shadow: inset 3px 0 0 var(--fg); background: var(--panel3); }
+.model-card.not-runnable { opacity: .62; }
+.model-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.model-card-head strong { font-size: 15px; letter-spacing: -.01em; margin-right: auto;
+  overflow-wrap: anywhere; }
+.model-note { margin: 0; color: var(--mut); font-size: 13px; line-height: 1.5; }
+.model-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.model-meta dt { font-size: 10.5px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--dim); margin-bottom: 3px; }
+.model-meta dd { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.nowrap { white-space: nowrap; }
+.badge.solid { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.model-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.model-card-foot .model-copy { margin-left: auto; }
+@media (max-width: 1180px) { .model-list { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .model-meta { grid-template-columns: 1fr 1fr; } }
+
+/* responsive: 1280 e 900 senza sovrapposizioni */
+@media (max-width: 1380px) {
+  .main-grid { grid-template-columns: 226px minmax(0, 1fr) 304px; }
+}
+@media (max-width: 1120px) {
+  /* ~900px: tre colonne strette ma TUTTE visibili, preview si adatta */
+  .main-grid { grid-template-columns: 196px minmax(0, 1fr) 282px; gap: 8px; }
+  .left-panel { padding: 10px; }
+  .catalog-tools { grid-template-columns: 1fr; }
+  .nodes-grid, .packs-grid { grid-template-columns: minmax(0, 1fr) 282px; }
+  .prop-row { grid-template-columns: 78px minmax(0, 1fr) 80px 28px; }
+}
+@media (max-width: 860px) {
+  .editor { overflow-y: auto; }
+  .main-grid { grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "center" "right"; flex: none; }
+  .preview-col { min-height: 340px; }
+  .right-col { overflow: visible; }
+  .tl-scroll { height: 280px; }
+  .nodes-grid, .packs-grid { grid-template-columns: minmax(0, 1fr); }
+  .top { flex-wrap: wrap; }
+  .project-controls { margin-left: 0; flex-wrap: wrap; }
+}
+
+/* motion: rispetto totale di prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .editor, .editor *, .editor *::before, .editor *::after {
+    animation: none !important; transition: none !important; }
+  .tab-btn:active, .btn:active:not(:disabled), .catalog-item:hover,
+  .model-card:hover { transform: none; }
+}
+
+/* UI2 fix giro 2 (dagli screenshot): canvas mai deformato, header
+   tracce senza overflow, 3D senza grid-area ereditate, footer globale
+   che non inquina le card modello. */
+.preview-wrap canvas { width: 100%; height: 100%; max-width: none;
+  max-height: none; object-fit: contain; }
+.small-preview canvas { width: 100%; height: auto; object-fit: contain; }
+.tl-scroll { height: 300px; }
+.ruler-row { height: 42px; }
+.ruler-corner { flex-basis: 200px; width: 200px; }
+.tick small { top: -34px; line-height: 1.25; }
+.track-row { height: 50px; }
+.track-head { flex-basis: 200px; width: 200px; }
+.track-kind { font-size: 9.5px; letter-spacing: .05em; white-space: nowrap; }
+.head-gain { min-width: 26px; }
+.lane { height: 50px; }
+.clip.audio .clip-main small { display: none; }
+.clip.audio .clip-main { padding-top: 5px; }
+.wave { height: 13px; opacity: .6; }
+.view-3d .preview-col, .view-3d .right-col { grid-area: auto; min-width: 0; }
+.view-3d .right-col { display: block; overflow-y: auto; min-height: 0;
+  padding-right: 2px; }
+.view-3d .right-col > * + * { margin-top: 10px; }
+.editor .card:hover { transform: none; box-shadow: none; }
+.model-card-foot { margin: 0; padding: 0; max-width: none; border: 0;
+  text-align: left; }
+.models-view .note { max-width: 118ch; }
+.left-panel h4 { margin: 15px 0 7px; }
+.props .card { padding: 12px 14px; }
+.props .grid2 { gap: 8px; }
+
+/* UI2 fix giro 3: canvas ancorato al monitor (mai croppato/deformato),
+   chrome più compatta -> preview e pannelli più alti. */
+.editor { gap: 7px; padding: 8px 14px 6px; animation: none; }
+.tabs { padding: 4px; }
+.tab-btn { min-height: 32px; }
+.toolbar { padding: 5px 8px; }
+.toolbar .btn { min-height: 30px; }
+.preview-col { padding: 9px 11px; }
+.preview-head { margin-bottom: 6px; }
+.preview-wrap { position: relative; }
+.preview-wrap canvas { position: absolute; inset: 0; width: 100%;
+  height: 100%; object-fit: contain; }
+.small-preview canvas { position: static; }
+.transport { margin-top: 7px; padding: 5px 8px; }
+.timeline-card { padding: 7px 10px 8px; }
+.timeline-head { margin-bottom: 6px; }
+.tl-scroll { height: 278px; }
+.ruler-row { height: 40px; }
+.tick small { top: -32px; }
+.track-row, .lane { height: 46px; }
+.clip { top: 4px; bottom: 4px; }
+.clip-main { padding: 4px 14px 2px; }
+.wave { height: 11px; }
+.more-drawer > summary { padding: 6px 12px; }
+.view-footer { font-size: 11px; padding: 0; }
+
+/* UI2 fix giro 4: controlli traccia compatti, slider gain non sborda */
+.track-head .mini { min-width: 24px; padding: 2px 5px; }
+.head-gain { flex: none; width: 38px; height: 14px; }
+.track-controls { gap: 4px; }
+
+/* UI2 fix giro 5: slider gain (specificità), piccole altezze senza
+   sovrapposizioni: l'editor scorre, i pannelli non collassano. */
+.editor input[type="range"].head-gain { width: 38px; flex: none; height: 14px; }
+@media (max-width: 1120px), (max-height: 820px) {
+  .editor { overflow-y: auto; }
+  .main-grid { flex: none; height: 348px; }
+  .nodes-view, .view-3d { flex: none; height: 560px; }
+  .packs-view, .models-view { flex: none; overflow: visible; }
+  .toolbar { flex-wrap: wrap; }
+}
+@media (max-width: 860px) {
+  .main-grid { height: auto; }
+  .preview-col { min-height: 320px; }
+}
+
+/* UI2 fix giro 6: aree griglia coerenti a ~900px */
+@media (max-width: 1120px) {
+  .main-grid { grid-template-areas: "left center right"; }
+  .preview-head span { display: none; }
+  .transport { flex-wrap: wrap; }
+  .transport .scrub { flex: 1 1 110px; }
+  .statusbar > span:last-child { display: none; }
+}
+@media (max-width: 860px) {
+  .main-grid { grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "center" "left" "right"; }
+  .left-panel { max-height: 300px; }
+}
+
+/* UI2 fix giro 7: niente fade/slide d'ingresso sulle view scrollabili
+   (layer compositor + cattura a metà animazione); il motion resta su
+   tab, toolbar, menu, drawer, toast, hover/press. */
+.nodes-view, .view-3d, .packs-view, .models-view { animation: none; }
 </style>
