@@ -78,6 +78,56 @@ ranking fits *your* taste — all locally, no account, no cloud profile.
 | 🖥️ | **Platform profiles** | Windows, Linux, Raspberry, VM, mini, PSP-lite (no_std-friendly core, **not tested on real PSP**) |
 
 
+## 🎬 Compositing (Rust) — how to run it
+
+Yes, it is included in the Rust part of the project: the original MIT crate
+`rust/vtool-composite` (library `vtool_composite` + binary `vtool-composite`,
+node graph, layers, timeline, keyframes/easing, masks, blend modes,
+blur/bloom/glow/chromatic/grade and more effects, 3D transform + camera,
+image tools, PNG/PPM render). The official Rust CLI depends on it
+(`vtool-composite = { path = "../vtool-composite" }` in
+`rust/vtool-cli/Cargo.toml`), so both binaries can render a frame.
+
+**1) From the Release binaries (no Rust toolchain needed).** Download
+`vtool-composite-windows-x64.exe` and/or `vtool-cli-windows-x64.exe`
+(Linux: `vtool-composite-linux-x64`, `vtool-cli-linux-x64`, then
+`chmod +x vtool-composite-linux-x64 vtool-cli-linux-x64`):
+
+```powershell
+# Windows CMD / PowerShell — render one frame of the built-in demo scene
+.\vtool-composite-windows-x64.exe demo --out frame.png --time 1.2 --width 960 --height 540
+# render a 30-frame PNG sequence (frame-0000.png, frame-0001.png, ...)
+.\vtool-composite-windows-x64.exe demo --out frame.png --frames 30
+.\vtool-composite-windows-x64.exe profiles
+.\vtool-composite-windows-x64.exe info
+# same engine through the official Rust CLI
+.\vtool-cli-windows-x64.exe composite --out frame.png --time 1.2 --width 960 --height 540
+.\vtool-cli-windows-x64.exe composite-profiles
+```
+
+```bash
+# Linux
+./vtool-composite-linux-x64 demo --out frame.png --time 1.2 --width 960 --height 540
+./vtool-cli-linux-x64 composite --out frame.png --time 1.2
+```
+
+**2) From source (Rust toolchain):**
+
+```bash
+cargo run --release --manifest-path rust/vtool-composite/Cargo.toml -- demo --out frame.png --time 1.2 --width 960 --height 540
+cargo run --release --manifest-path rust/vtool-cli/Cargo.toml -- composite --out frame.png --time 1.2
+cargo test --manifest-path rust/vtool-composite/Cargo.toml
+```
+
+**3) In the app UI:** start VTool, open the Vue UI at `/app` and pick the
+**Composite** view (node graph / timeline / preview); the backend exposes
+`GET /api/composite/info`.
+
+Honest scope: the engine renders the built-in demo scene to PNG/PPM frames
+(CPU backend, tested in CI with a real smoke render on Windows and Linux;
+wgpu-ready design, GPU backend not wired yet). It is the compositing engine
+core, not yet a full After Effects-style timeline editor GUI.
+
 ## 🚀 Quick start
 
 ### Windows installer
