@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cstdio>
 #include <functional>
@@ -722,7 +723,7 @@ inline std::uint64_t simhash64(std::string_view text) {
 }
 
 inline int hamming64(std::uint64_t a, std::uint64_t b) {
-    return __builtin_popcountll(a ^ b);
+    return std::popcount(a ^ b);  // C++20 <bit>: portabile anche su MSVC
 }
 
 struct Cluster { size_t representative; std::vector<size_t> members; };
