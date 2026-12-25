@@ -2603,8 +2603,8 @@ interface StratModeDef {
   notes: string[]; llamaCommand: string; vtoolCommand: string;
 }
 const STRAT_MODE_DEFS: StratModeDef[] = [
-  { id: "compositing", title: "Compositing",
-    tagline: "Componi e chiedi all'AI insieme: la preview ha la precedenza.",
+  { id: "compositing", title: "Compositing · default",
+    tagline: "Profilo default all'apertura: componi e chiedi all'AI insieme, la preview ha la precedenza.",
     reserveVramGb: 3.0, reserveVramNote: "preview/effetti/3D (range dichiarato 2,5–3,0 GB, qui il tetto)",
     reserveRamGb: 6.0, reserveRamNote: "sistema + VTool/editor/buffer",
     modelLabel: "Qwen2.5-3B-Instruct Q4_K_M ~2,0 GB (stima, Apache-2.0)",
@@ -2630,7 +2630,7 @@ const STRAT_MODE_DEFS: StratModeDef[] = [
     modelRamGb: 0.5, modelRamNote: "overhead runtime/mmap (stima), pesi in GPU",
     stratModelId: "qwen2.5-7b",
     notes: [
-      "Modalità quotidiana consigliata su questo laptop: modello quasi tutto in VRAM, contesto lungo.",
+      "Quando chiudi o alleggerisci il compositing: modello quasi tutto in VRAM, contesto lungo.",
       "Alternativa Q5_K_M ~5,4 GB (stima): totale ~6,6 GB, sta nel budget ma con margine stretto; Q4 resta il consiglio.",
       "Se riapri preview pesante o effetti 3D, torna alla modalità Compositing (3B): il 7B non lascia riserva."],
     llamaCommand: "llama-cli -m models/qwen2.5-7b-instruct-q4_k_m.gguf -ngl 99"
@@ -2638,7 +2638,7 @@ const STRAT_MODE_DEFS: StratModeDef[] = [
       + " -t 8 -b 512 --mmap",
     vtoolCommand: "vtool-cli models plan --preset francy --mode assistente" },
   { id: "35b-sperimentale", title: "35B Sperimentale",
-    tagline: "Qwen3.6-35B-A3B stratificato GPU/RAM/SSD: esperimento, non strumento quotidiano.",
+    tagline: "Solo a chiamata esplicita, mai default: Qwen3.6-35B-A3B stratificato GPU/RAM/SSD, esperimento non quotidiano.",
     reserveVramGb: 0.5, reserveVramNote: "solo desktop, preview pesante chiusa",
     reserveRamGb: 2.5, reserveRamNote: "sistema + app leggere, tutto il resto chiuso",
     modelLabel: "Qwen3.6-35B-A3B MoE Q2_K ~12,5 GB (alt. IQ2_XXS ~10,6 GB: più margine, qualità peggiore)",
@@ -2672,7 +2672,10 @@ const stratModes = computed(() => STRAT_MODE_DEFS.map(mode => {
         : { icon: "●", label: "Ottimo per questo hardware" };
   return { ...mode, budgetVramGb, budgetRamGb, freeVramGb, freeRamGb, verdict };
 }));
-const stratModeId = ref<StratModeDef["id"]>("35b-sperimentale");
+// Default scelto da Francy (2026-12-25): Compositing all'apertura,
+// assistente piccolo nella VRAM residua; il 35B parte solo se lo
+// seleziona esplicitamente ("35B a chiamata"), mai da solo.
+const stratModeId = ref<StratModeDef["id"]>("compositing");
 const selectedStratMode = computed(() =>
   stratModes.value.find(m => m.id === stratModeId.value) ?? stratModes.value[0]!);
 function selectStratMode(mode: (typeof stratModes.value)[number]) {

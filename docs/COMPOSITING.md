@@ -649,7 +649,10 @@ Laptop, 8 GB VRAM (Ada), 16 GB RAM, Intel Core i7 di 13ª generazione
 modificabile. Il planner (`vtool-cli models plan --preset francy`,
 sezione Inferenza in interfaccia) **sottrae le riserve** dal budget del
 modello — VRAM per preview/effetti/3D e RAM per sistema/app — invece di
-usare 16+8 lordi, e propone tre modalità:
+usare 16+8 lordi, e propone tre modalità. **Profilo default
+all'apertura, scelto da Francy il 2026-12-25: Compositing** —
+assistente piccolo nella VRAM residua e preview prioritaria; il 35B
+si attiva solo a chiamata esplicita, mai da solo:
 
 | Modalità | Riserva VRAM | Budget netto modello | Modello consigliato | Verdetto |
 |---|---:|---:|---|---|
