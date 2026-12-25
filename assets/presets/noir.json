@@ -1,0 +1,18 @@
+{
+  "name": "Noir contrasto",
+  "effects": [
+    {
+      "kind": "grayscale",
+      "amount": 1
+    },
+    {
+      "kind": "grade",
+      "amount": -0.08,
+      "amount2": 1.45
+    },
+    {
+      "kind": "vignette",
+      "amount": 0.55
+    }
+  ]
+}

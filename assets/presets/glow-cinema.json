@@ -1,0 +1,23 @@
+{
+  "name": "Glow cinema",
+  "effects": [
+    {
+      "kind": "bloom",
+      "amount": 0.55,
+      "amount2": 12
+    },
+    {
+      "kind": "grade",
+      "amount": 0.08,
+      "amount2": 1.12
+    },
+    {
+      "kind": "vignette",
+      "amount": 0.35
+    },
+    {
+      "kind": "grain",
+      "amount": 0.05
+    }
+  ]
+}

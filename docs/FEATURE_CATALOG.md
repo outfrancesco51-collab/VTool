@@ -1,10 +1,10 @@
 # VTool 6.5.1.0 — Catalogo funzionalità e impostazioni
 
-Totale voci: **460** (54 funzionalità + 406 impostazioni).
+Totale voci: **481** (75 funzionalità + 406 impostazioni).
 
 Stati: `implemented` = collegato e testato · `config` = persistente validato, effetto nel modulo che lo legge · `planned` = dichiarato, non ancora fatto.
 
-Conteggi per stato: {'implemented': 109, 'planned': 6, 'config': 345}
+Conteggi per stato: {'implemented': 127, 'planned': 9, 'config': 345}
 
 > implemented=collegato/testato, config=persistente validato, planned=dichiarato non fatto. 'Migliaia siti' e GPU wgpu reale sono planned, non promessi come presenti.
 
@@ -63,16 +63,37 @@ Conteggi per stato: {'implemented': 109, 'planned': 6, 'config': 345}
 - `implemented` Transform 3D camera prospettica
 - `implemented` Render frame PPM/PNG CPU
 - `planned` Backend wgpu GPU reale
+- `implemented` Timeline multi-traccia vera: split/trim/ripple/roll/slip/slide, snap magnetico, compound/precomp, marker, link A/V, speed ramp/freeze, history undo (Rust timeline.rs)
+- `implemented` Keyframe ogni parametro bezier/easing + derivata graph editor (Rust keyframe.rs)
+- `implemented` OpenTimelineIO export/import round-trip, EDL CMX3600 in/out, FCPXML export, SVG shape import (Rust otio.rs/formats.rs)
+- `implemented` Progetto .vtoolproj JSON completo + demo multi-traccia + preset proprietà (Rust project.rs)
+- `implemented` Audio DSP: mixer, EQ 6 bande biquad, compressore/multibanda, fade, metering, silence/VAD energia (Rust audio.rs)
+- `implemented` Colore: lift/gamma/gain, curve RGB, qualifier HSL, LUT .cube, scopes waveform/parade/vectorscope (Rust color.rs)
+- `implemented` Effetti AE-like Rust: fractal noise, cell, flare, displacement, echo, block dissolve, gradient wipe, cartoon, caustics, shatter base, liquify, chroma key, titoli bitmap (Rust effects.rs)
+- `implemented` Node compositing DAG tipizzato con cache e serializzazione (Rust nodes.rs)
+- `implemented` Scene 3D: matrici 4x4, parenting/null, camera focale/DOF, luci/ombre approssimate, estrusione, motion blur shutter (Rust scene3d.rs)
+- `implemented` PSD lettura reale layer raw/RLE + export PNG layer CLI (Rust psd.rs)
+- `implemented` Espressioni wiggle/loopOut/linear/ease parser proprio (Rust expressions.rs)
+- `implemented` Media probe PNG/JPEG/PPM/WAV + waveform WAV + thumbnail (Rust media.rs)
+- `implemented` Render multi-traccia timeline con transizioni/cache LRU/proxy/preset export (Rust render.rs)
+- `implemented` Core FX C++20: particelle, fractal noise, warp/liquify/puppet, keyer/spill, luci/DOF, estrusione (native/vtool_fx.hpp)
+- `implemented` FFI C ABI vtool_ffi + bridge Python ctypes con fallback + wrapper Rust feature ffi (native/vtool_ffi.h, vtool/native_bridge.py)
+- `implemented` Pack manager pacchetti opzionali: manifest, SHA-256 proprio, piano budget, stato installato (Rust packs.rs)
+- `planned` Pacchetti grandi pubblicati (FFmpeg/modelli AI/template come asset release separati, manifest planned)
+- `planned` Rotoscopio AI matting e tracking planare professionale
+- `planned` Decode/encode video reale nel motore (FFmpeg opzionale), export MP4 dal compositor
 ### Immagine
 
 - `implemented` Strumenti immagine brush/eraser/clone/fill/selection
 ### Compositing
 
 - `implemented` UI Vue timeline/nodi compositing
+- `implemented` UI editor timeline completo: preview canvas, drag/trim/split/ripple, keyframe lane, catalogo effetti 62 voci ricercabile, preset one-click, mixer, import PSD/OTIO/progetto, export OTIO/EDL/FCPXML/progetto/PNG, tab Nodi e 3D, pannello Pacchetti
 - `planned` Export video MP4 dal compositor Rust
 ### CLI
 
 - `implemented` CLI Rust search/download/music/party/composite/ai/settings
+- `implemented` CLI timeline-demo/info/render, otio-export/import, psd-info/psd-layers, formats, packs list/plan/verify
 ### Piattaforme
 
 - `implemented` Profilo Windows CMD/PowerShell

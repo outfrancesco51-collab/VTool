@@ -22,6 +22,9 @@ no-std = []
 # Marcatore design wgpu-ready: il backend GPU reale si aggancia dietro
 # trait RenderBackend; fallback CPU sempre disponibile e testato.
 wgpu-ready = []
+# Ponte C ABI verso la libreria nativa vtool_ffi (native/, CMake):
+# richiede linking esplicito (-L path), NON attivo di default.
+ffi = []
 
 [profile.release]
 lto = true

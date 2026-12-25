@@ -1,0 +1,224 @@
+{
+  "budget_bytes_default": 2147483648,
+  "components": [
+    {
+      "dest": "vtool-core",
+      "dest_kind": "directory",
+      "id": "vtool-core",
+      "license": "MIT",
+      "local_source": "core-dir",
+      "name": "VTool core (binari Rust, frontend Vue, nativo, docs)",
+      "notes": "Nessun download: copiato da --core-dir. Il build reale fallisce se la cartella manca o e' vuota.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 100,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 62914560,
+      "source": "Build locale/CI del repository VTool, assemblata in --core-dir (default dist-core)",
+      "url": null
+    },
+    {
+      "archive": true,
+      "dest": "tools/ffmpeg",
+      "dest_kind": "directory",
+      "id": "ffmpeg",
+      "license": "LGPL-3.0",
+      "name": "FFmpeg (build BtbN LGPL)",
+      "notes": "Build LGPL di BtbN: NON include libx264 ne' altri componenti GPL. URL 'latest' mobile: hash registrato al primo build, da pinnare insieme a un tag datato per riproducibilita'. I file di licenza contenuti nell'archivio vengono conservati nell'estrazione.",
+      "platforms": [
+        "windows",
+        "linux"
+      ],
+      "priority": 90,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 188743680,
+      "size_estimate_bytes_by_platform": {
+        "linux": 178257920,
+        "windows": 188743680
+      },
+      "source": "https://github.com/BtbN/FFmpeg-Builds",
+      "url": null,
+      "urls": {
+        "linux": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-lgpl.tar.xz",
+        "windows": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip"
+      }
+    },
+    {
+      "dest": "models/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "dest_kind": "file",
+      "id": "qwen2.5-1.5b-instruct-gguf",
+      "license": "Apache-2.0",
+      "name": "Qwen2.5-1.5B-Instruct GGUF Q4_K_M",
+      "notes": "Revisione Hugging Face pinnata nell'URL (91cad51170dc346986eccefdc2dd33a9da36ead9): al primo build registrare lo sha256 misurato e pinnarlo qui.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 80,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 1174405120,
+      "source": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+    },
+    {
+      "dest": "models/ggml-small-q5_1.bin",
+      "dest_kind": "file",
+      "id": "whisper-ggml-small-q5_1",
+      "license": "MIT",
+      "name": "Whisper ggml-small-q5_1 (whisper.cpp)",
+      "notes": "URL su branch main (mobile): hash registrato al primo build, poi pinnare revisione e sha256.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 70,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 199229440,
+      "source": "https://huggingface.co/ggerganov/whisper.cpp (modelli OpenAI Whisper MIT, whisper.cpp MIT)",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+    },
+    {
+      "dest": "models/u2net.onnx",
+      "dest_kind": "file",
+      "id": "u2net-onnx",
+      "license": "Apache-2.0",
+      "name": "U2-Net ONNX (rimozione sfondo)",
+      "notes": "U2-Net Apache-2.0 distribuito tramite rembg (MIT). NON usare bria-rmbg: licenza CC BY-NC, incompatibile con la redistribuzione commerciale.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 60,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 176160768,
+      "source": "https://github.com/xuebinqin/U-2-Net (distribuzione rembg MIT: https://github.com/danielgatis/rembg)",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx"
+    },
+    {
+      "dest": "assets/generated",
+      "dest_kind": "directory",
+      "generated": true,
+      "id": "generated-assets",
+      "license": "MIT",
+      "name": "Asset generati (LUT .cube, preset, template titoli, texture 4K, docs offline)",
+      "notes": "Asset pack originale generato da scripts/generate_asset_pack.py (LUT .cube 33^3, preset effetti/titoli, template .vtoolproj, texture/overlay 4K procedurali, sample project, asset-catalog.json con sha256), dimensionato con --target-mb sul budget residuo del bundle (stima ~240MiB, misura reale garantita <= target dallo script; se il residuo cala, il pack si riduce). Piu docs offline copiati da docs/*.md. Licenza MIT, contenuti originali generati, niente filler duplicato: varianti seed/parametri catalogate.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 50,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 251658240,
+      "source": "Generati da scripts/build_full_bundle.py (formule LUT, texture procedurali PNG 3840x2160) + preset da assets/presets/ e docs da docs/*.md del repository",
+      "url": null
+    },
+    {
+      "dest": "assets/fonts",
+      "dest_kind": "directory",
+      "downloads": [
+        {
+          "dest": "assets/fonts/Montserrat/Montserrat[wght].ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
+        },
+        {
+          "dest": "assets/fonts/Montserrat/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt"
+        },
+        {
+          "dest": "assets/fonts/Inter/Inter[opsz,wght].ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf"
+        },
+        {
+          "dest": "assets/fonts/Inter/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt"
+        },
+        {
+          "dest": "assets/fonts/JetBrainsMono/JetBrainsMono[wght].ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf"
+        },
+        {
+          "dest": "assets/fonts/JetBrainsMono/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/OFL.txt"
+        },
+        {
+          "dest": "assets/fonts/PlayfairDisplay/PlayfairDisplay[wght].ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf"
+        },
+        {
+          "dest": "assets/fonts/PlayfairDisplay/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/playfairdisplay/OFL.txt"
+        },
+        {
+          "dest": "assets/fonts/Oswald/Oswald[wght].ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf"
+        },
+        {
+          "dest": "assets/fonts/Oswald/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/OFL.txt"
+        },
+        {
+          "dest": "assets/fonts/BebasNeue/BebasNeue-Regular.ttf",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/BebasNeue-Regular.ttf"
+        },
+        {
+          "dest": "assets/fonts/BebasNeue/OFL.txt",
+          "sha256": "record-on-first-build",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/OFL.txt"
+        }
+      ],
+      "id": "fonts",
+      "license": "OFL-1.1",
+      "name": "Font OFL (Montserrat, Inter, JetBrains Mono, Playfair Display, Oswald, Bebas Neue)",
+      "notes": "Variable font dove disponibili, con OFL.txt di ogni famiglia incluso nel bundle come richiesto dalla licenza. URL su branch main (mobile): hash registrati al primo build, poi pinnare commit e sha256.",
+      "platforms": [
+        "all"
+      ],
+      "priority": 40,
+      "required": true,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 12582912,
+      "source": "https://github.com/google/fonts (cartelle ofl/<famiglia>/)",
+      "url": null
+    },
+    {
+      "archive": true,
+      "dest": "tools/realesrgan",
+      "dest_kind": "directory",
+      "id": "realesrgan-ncnn-vulkan",
+      "license": "BSD-3-Clause",
+      "name": "Real-ESRGAN ncnn-vulkan (upscaling)",
+      "notes": "Componente opzionale a priorita' piu' bassa: incluso solo se la stima totale resta sotto budget, altrimenti escluso automaticamente dalla selezione greedy. Dimensione stimata finche' la CI non la misura.",
+      "platforms": [
+        "windows",
+        "linux"
+      ],
+      "priority": 10,
+      "required": false,
+      "sha256": "record-on-first-build",
+      "size_estimate_bytes": 47185920,
+      "source": "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0",
+      "url": null,
+      "urls": {
+        "linux": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+        "windows": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip"
+      }
+    }
+  ],
+  "notes": "Bundle completo VTool come singolo asset GitHub Release sotto 2 GiB (2147483648 byte). Nessun filler: solo componenti reali con licenze verificate o asset generati dai nostri script. Le dimensioni sono stime di pianificazione (MiB) finche' la CI non misura i file reali; sha256 'record-on-first-build' significa che l'hash misurato al primo build viene registrato in SOURCE_AND_LICENSES.md e va poi pinnato qui.",
+  "schema_version": 1,
+  "version": "6.5.1.0"
+}

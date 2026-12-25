@@ -1,0 +1,22 @@
+{
+  "name": "VHS",
+  "effects": [
+    {
+      "kind": "chromatic",
+      "amount": 3
+    },
+    {
+      "kind": "grain",
+      "amount": 0.16
+    },
+    {
+      "kind": "blur",
+      "amount": 1
+    },
+    {
+      "kind": "grade",
+      "amount": -0.05,
+      "amount2": 0.92
+    }
+  ]
+}

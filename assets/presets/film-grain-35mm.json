@@ -1,0 +1,18 @@
+{
+  "name": "Film grain 35mm",
+  "effects": [
+    {
+      "kind": "grain",
+      "amount": 0.12
+    },
+    {
+      "kind": "vignette",
+      "amount": 0.28
+    },
+    {
+      "kind": "grade",
+      "amount": 0.03,
+      "amount2": 1.08
+    }
+  ]
+}

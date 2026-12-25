@@ -1,0 +1,22 @@
+{
+  "name": "Anime cel B/N",
+  "effects": [
+    {
+      "kind": "posterize",
+      "amount": 5
+    },
+    {
+      "kind": "grayscale",
+      "amount": 1
+    },
+    {
+      "kind": "edge",
+      "amount": 0.8
+    },
+    {
+      "kind": "grade",
+      "amount": 0.05,
+      "amount2": 1.25
+    }
+  ]
+}

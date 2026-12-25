@@ -270,3 +270,159 @@ def nearest_hashes(target, hashes, k=10, prefer_native=True):
                      for i, h in enumerate(hashes)),
                     key=lambda t: (t[0], t[1]))
     return [(i, d) for d, i in ranked[:k]]
+
+
+# ----------------------------------------------------------------------
+# Ponte FFI C ABI (libreria condivisa vtool_ffi da native/, via ctypes)
+#
+# Contratto: native/include/vtool_ffi.h
+#   const char* vtool_ffi_version(void)
+#   int vtool_ffi_composite_demo(uint8_t* rgba, int w, int h, float t)
+#   int vtool_ffi_fx_apply(uint8_t* rgba, int w, int h,
+#                          const char* effect, float amount)
+#   int vtool_ffi_psd_info(const uint8_t* data, size_t len,
+#                          char* json_out, size_t json_cap)
+#
+# Strategia di migrazione graduale: il core compositing/FX vive in
+# Rust (vtool-composite) e C++ (native/vtool_fx.hpp); Python resta la
+# shell per ricerca/download/AI/chat e chiama il core nativo da qui
+# quando la libreria e' presente. Se la libreria manca, ogni funzione
+# ritorna None/False in modo pulito: mai eccezioni per assenza del
+# binario, il chiamante usa il percorso Python/Rust esistente.
+# ----------------------------------------------------------------------
+import ctypes
+
+_FFI_NAMES = {
+    "nt": ("vtool_ffi.dll",),
+    "posix": ("libvtool_ffi.so", "libvtool_ffi.dylib"),
+}[os.name if os.name in ("nt", "posix") else "posix"]
+
+_ffi_lib = None
+_ffi_tried = False
+
+
+def find_ffi_library() -> Path | None:
+    """Libreria condivisa vtool_ffi se trovata, altrimenti None.
+
+    Cerca in: env VTOOL_FFI_LIB, native/build/, native/build/Release/,
+    native/, PATH di sistema (ctypes.util.find_library).
+    """
+    env = os.environ.get("VTOOL_FFI_LIB")
+    candidates = [Path(env)] if env else []
+    for name in _FFI_NAMES:
+        candidates += [_NATIVE_DIR / "build" / name,
+                       _NATIVE_DIR / "build" / "Release" / name,
+                       _NATIVE_DIR / name]
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    import ctypes.util
+    found = ctypes.util.find_library("vtool_ffi")
+    return Path(found) if found else None
+
+
+def load_ffi():
+    """Carica (una volta) la libreria FFI con firme ctypes dichiarate.
+
+    Ritorna l'oggetto CDLL oppure None se la libreria manca o non si
+    carica: fallback pulito, nessuna eccezione.
+    """
+    global _ffi_lib, _ffi_tried
+    if _ffi_tried:
+        return _ffi_lib
+    _ffi_tried = True
+    path = find_ffi_library()
+    if path is None:
+        return None
+    try:
+        lib = ctypes.CDLL(str(path))
+        lib.vtool_ffi_version.restype = ctypes.c_char_p
+        lib.vtool_ffi_version.argtypes = []
+        lib.vtool_ffi_composite_demo.restype = ctypes.c_int
+        lib.vtool_ffi_composite_demo.argtypes = [
+            ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_float]
+        lib.vtool_ffi_fx_apply.restype = ctypes.c_int
+        lib.vtool_ffi_fx_apply.argtypes = [
+            ctypes.c_char_p, ctypes.c_int, ctypes.c_int,
+            ctypes.c_char_p, ctypes.c_float]
+        lib.vtool_ffi_psd_info.restype = ctypes.c_int
+        lib.vtool_ffi_psd_info.argtypes = [
+            ctypes.c_char_p, ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_size_t]
+    except (OSError, AttributeError):
+        _ffi_lib = None
+        return None
+    _ffi_lib = lib
+    return lib
+
+
+def ffi_available() -> bool:
+    """True se la libreria nativa FFI e' presente e caricabile."""
+    return load_ffi() is not None
+
+
+def ffi_version() -> str | None:
+    """Versione dichiarata dalla libreria nativa, o None se assente."""
+    lib = load_ffi()
+    if lib is None:
+        return None
+    raw = lib.vtool_ffi_version()
+    return raw.decode("utf-8", "replace") if raw else None
+
+
+def ffi_composite_demo(width: int, height: int,
+                       time_s: float = 1.2) -> bytes | None:
+    """Frame demo compositing RGBA8 (width*height*4 byte) dal core C++.
+
+    None se la libreria manca o il render nativo fallisce.
+    """
+    if width <= 0 or height <= 0:
+        raise ValueError("width/height must be > 0")
+    lib = load_ffi()
+    if lib is None:
+        return None
+    buf = ctypes.create_string_buffer(width * height * 4)
+    rc = lib.vtool_ffi_composite_demo(buf, width, height,
+                                      ctypes.c_float(time_s))
+    return buf.raw if rc == 0 else None
+
+
+def ffi_fx_apply(rgba: bytearray, width: int, height: int,
+                 effect: str, amount: float = 1.0) -> bool:
+    """Applica un effetto FX nativo in-place su buffer RGBA8.
+
+    Effetti: invert, grayscale, vignette, grain, posterize, chromatic,
+    blur, glow. False se libreria assente o effetto sconosciuto.
+    """
+    if len(rgba) != width * height * 4:
+        raise ValueError("rgba size != width*height*4")
+    lib = load_ffi()
+    if lib is None:
+        return False
+    buf = (ctypes.c_char * len(rgba)).from_buffer(rgba)
+    rc = lib.vtool_ffi_fx_apply(buf, width, height,
+                                effect.encode("utf-8"),
+                                ctypes.c_float(amount))
+    return rc == 0
+
+
+def ffi_psd_info(data: bytes) -> dict | None:
+    """Info header PSD (dimensioni/canali/depth/color mode) via nativo.
+
+    None se libreria assente o dati non PSD. Il parsing completo dei
+    layer vive in Rust: vtool-cli psd-info / psd-layers.
+    """
+    lib = load_ffi()
+    if lib is None:
+        return None
+    needed = lib.vtool_ffi_psd_info(bytes(data), len(data), None, 0)
+    if needed <= 0:
+        return None
+    buf = ctypes.create_string_buffer(needed + 1)
+    rc = lib.vtool_ffi_psd_info(bytes(data), len(data), buf, needed + 1)
+    if rc <= 0:
+        return None
+    try:
+        return json.loads(buf.value.decode("utf-8"))
+    except ValueError:
+        return None

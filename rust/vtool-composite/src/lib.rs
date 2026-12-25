@@ -15,6 +15,34 @@
 extern crate alloc;
 use alloc::{format, string::String, vec, vec::Vec};
 
+// Motore timeline/compositing completo (originale MIT, zero dipendenze):
+// modello timeline multi-traccia con operazioni di montaggio, keyframe su
+// ogni parametro, OpenTimelineIO, formato progetto, audio/mixer/EQ/
+// compressore, colore/scopes/LUT, effetti, media probe, espressioni stile
+// After Effects e render multi-traccia CPU. Ispirato solo alle funzionalità
+// pubbliche degli editor NLE moderni (Venturi, GPL-3.0: nessun codice
+// copiato). Vedi docs/COMPOSITING.md.
+pub mod audio;
+pub mod color;
+pub mod effects;
+pub mod expressions;
+pub mod inference;
+pub mod json;
+pub mod keyframe;
+pub mod media;
+pub mod models;
+pub mod nodes;
+pub mod ffi;
+pub mod formats;
+pub mod optimize;
+pub mod otio;
+pub mod packs;
+pub mod project;
+pub mod psd;
+pub mod render;
+pub mod scene3d;
+pub mod timeline;
+
 // ---------- math no_std-friendly ----------
 pub fn clamp01(v: f32) -> f32 { v.clamp(0.0, 1.0) }
 pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
