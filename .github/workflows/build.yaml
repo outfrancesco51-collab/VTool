@@ -89,22 +89,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Cargo check
-        working-directory: rust/vtool-cli
-        run: cargo check
-      - name: Cargo test
-        working-directory: rust/vtool-cli
-        run: cargo test
-      - name: Build release
-        working-directory: rust/vtool-cli
-        run: cargo build --release
+      - name: Cargo test (CLI + compositing)
+        shell: bash
+        run: |
+          cargo test --manifest-path rust/vtool-composite/Cargo.toml
+          cargo test --manifest-path rust/vtool-cli/Cargo.toml
+      - name: Build release (CLI + compositing) and smoke render
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/vtool-composite/Cargo.toml
+          cargo build --release --manifest-path rust/vtool-cli/Cargo.toml
+          mkdir -p dist-rust
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp rust/vtool-cli/target/release/vtool-cli.exe dist-rust/vtool-cli-windows-x64.exe
+            cp rust/vtool-composite/target/release/vtool-composite.exe dist-rust/vtool-composite-windows-x64.exe
+            ./dist-rust/vtool-composite-windows-x64.exe demo --out composite-smoke.png --time 1.2 --width 320 --height 180
+            ./dist-rust/vtool-cli-windows-x64.exe composite --out cli-composite-smoke.png --time 1.2 --width 320 --height 180
+          else
+            cp rust/vtool-cli/target/release/vtool-cli dist-rust/vtool-cli-linux-x64
+            cp rust/vtool-composite/target/release/vtool-composite dist-rust/vtool-composite-linux-x64
+            chmod +x dist-rust/vtool-cli-linux-x64 dist-rust/vtool-composite-linux-x64
+            ./dist-rust/vtool-composite-linux-x64 demo --out composite-smoke.png --time 1.2 --width 320 --height 180
+            ./dist-rust/vtool-cli-linux-x64 composite --out cli-composite-smoke.png --time 1.2 --width 320 --height 180
+          fi
+          test -s composite-smoke.png
+          test -s cli-composite-smoke.png
+          ls -lh dist-rust
       - uses: actions/upload-artifact@v4
         with:
-          name: vtool-cli-${{ matrix.os }}
-          path: |
-            rust/vtool-cli/target/release/vtool-cli
-            rust/vtool-cli/target/release/vtool-cli.exe
-          if-no-files-found: warn
+          name: rust-binaries-${{ matrix.os }}
+          path: dist-rust/*
+          if-no-files-found: error
 
   test-rust-macos:
     name: Rust CLI macOS advisory
@@ -245,9 +260,6 @@ jobs:
       - run: |
           mkdir -p release-out
           cp -r release-assets/* release-out/
-          # Rust CLI binaries arrive with the same name per OS; keep them
-          # out of the release root to avoid clobbering each other.
-          rm -f release-out/vtool-cli release-out/vtool-cli.exe
           zip -r "release-out/VTool-v${VTOOL_VERSION}-src.zip" \
             vtool rust frontend native assets docs packaging bootstrap \
             requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
@@ -255,6 +267,8 @@ jobs:
           ls -lh release-out
           for f in "VTool-windows-x64.exe" "VTool-linux-x64" \
                    "VTool-Setup-${VTOOL_VERSION}.exe" \
+                   "vtool-cli-windows-x64.exe" "vtool-composite-windows-x64.exe" \
+                   "vtool-cli-linux-x64" "vtool-composite-linux-x64" \
                    "VTool-rpi-arm64-src.zip" "VTool-v${VTOOL_VERSION}-src.zip"; do
             test -s "release-out/$f" || { echo "MISSING release asset: $f"; exit 1; }
           done
