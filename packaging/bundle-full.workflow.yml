@@ -1,7 +1,10 @@
 # Bundle completo VTool: singolo asset GitHub Release sotto 2 GiB.
 #
-# Questo file vive in packaging/ e NON e' attivo finche' non viene copiato
-# in .github/workflows/bundle-full.yml (copia manuale del maintainer).
+# Copia di riferimento: la versione attiva vive in
+# .github/workflows/bundle-full.yml. Il checkout e' su main (il tag
+# v6.5.1.0 punta a un commit precedente all'espansione compositing e non
+# contiene script/manifest del bundle); il tag indica solo la release
+# di destinazione.
 # Richiede una release/tag esistente: lo zip viene caricato su quella
 # release con `gh release upload --clobber`. Con workflow_dispatch indicare
 # il tag della release; con l'evento release usa il tag appena pubblicato.
@@ -56,10 +59,10 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Tag: $TAG - Versione bundle: $VERSION"
 
-      - name: Checkout del tag
+      - name: Checkout main (codice bundle; tag = solo destinazione release)
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          ref: main
 
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
