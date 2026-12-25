@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +51,33 @@ jobs:
           python -c "from vtool.models import list_vl_variants; assert len(list_vl_variants())>=4"
           python -c "from vtool.search_engine import SearchEngine; print(SearchEngine('S',5).catalog().get('providers_enabled',0))"
 
+  # macOS hosted runners (arm64) are frequently not acquired at all, which
+  # used to cancel this leg and skip packaging + release downstream.
+  # Francy accepted Python macOS as unverified for 6.5.1.0 (PR #2), so this
+  # leg still runs and reports, but it no longer gates the release.
+  test-python-macos:
+    name: Python macOS advisory (${{ matrix.python-version }})
+    runs-on: macos-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Syntax check
+        run: python -m compileall -q vtool tests vtool_launcher.py
+      - name: Unit tests
+        run: python -m unittest discover -s tests -q
+
   test-rust:
     name: Rust CLI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -58,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -78,6 +105,21 @@ jobs:
             rust/vtool-cli/target/release/vtool-cli
             rust/vtool-cli/target/release/vtool-cli.exe
           if-no-files-found: warn
+
+  test-rust-macos:
+    name: Rust CLI macOS advisory
+    runs-on: macos-latest
+    timeout-minutes: 35
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo test
+        working-directory: rust/vtool-cli
+        run: cargo test
+      - name: Build release
+        working-directory: rust/vtool-cli
+        run: cargo build --release
 
   test-frontend:
     name: Frontend TypeScript
@@ -145,10 +187,36 @@ jobs:
             --hidden-import yt_dlp.compat._deprecated \
             vtool_launcher.py
           cp "${{ matrix.exe }}" "dist/${{ matrix.asset }}"
+          chmod +x "dist/${{ matrix.asset }}" || true
+          "./dist/${{ matrix.asset }}" --version
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+      - name: Build Windows installer (Inno Setup)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          if (-not (Test-Path "assets\icon.ico")) { throw "assets/icon.ico missing" }
+          if (-not (Test-Path "dist\VTool.exe")) { throw "dist/VTool.exe missing" }
+          & $iscc "installer\VTool.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
+          $setup = "dist-installer\VTool-Setup-$env:VTOOL_VERSION.exe"
+          if (-not (Test-Path $setup)) { throw "installer not produced: $setup" }
+          Get-Item $setup | Select-Object Name, Length
+      - name: Upload Windows installer
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: VTool-Setup-${{ env.VTOOL_VERSION }}.exe
+          path: dist-installer/VTool-Setup-${{ env.VTOOL_VERSION }}.exe
+          if-no-files-found: error
 
   packaging:
     name: Packaging formulas
@@ -164,7 +232,7 @@ jobs:
   release:
     name: GitHub Release
     needs: [test-python, test-rust, build-exe, build-rpi, packaging]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v6.5.1.0')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/v6.5.1.0')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -176,18 +244,29 @@ jobs:
           merge-multiple: true
       - run: |
           mkdir -p release-out
-          cp -r release-assets/* release-out/ 2>/dev/null || true
+          cp -r release-assets/* release-out/
+          # Rust CLI binaries arrive with the same name per OS; keep them
+          # out of the release root to avoid clobbering each other.
+          rm -f release-out/vtool-cli release-out/vtool-cli.exe
           zip -r "release-out/VTool-v${VTOOL_VERSION}-src.zip" \
             vtool rust frontend native assets docs packaging bootstrap \
             requirements.txt vtool_launcher.py README.md LICENSE CHANGELOG.md \
-            -x "*__pycache__*" "*.pyc" "node_modules/*" "target/*"
+            -x "*__pycache__*" "*.pyc" "*/node_modules/*" "*/target/*" "frontend/dist-app/*"
+          ls -lh release-out
+          for f in "VTool-windows-x64.exe" "VTool-linux-x64" \
+                   "VTool-Setup-${VTOOL_VERSION}.exe" \
+                   "VTool-rpi-arm64-src.zip" "VTool-v${VTOOL_VERSION}-src.zip"; do
+            test -s "release-out/$f" || { echo "MISSING release asset: $f"; exit 1; }
+          done
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${VTOOL_VERSION}"
-          NOTES="VTool ${TAG}: VL-S/M/XL/XXL (3B–70B PyTorch arch), dual-stack RL+ML, Rust CLI, API v3, multi-platform. No facial recognition. No auto weight download."
+          NOTES="VTool ${TAG} — UI Vue/Vite bianco e nero professionale (temi Noir/Paper/Graphite/Silver/Pure B/N/Newsprint), ricerca estesa con Match %, chatbot locale senza login con allegati immagine/video, RL/ML avanzati, visione PyTorch solo presenza/scena (nessun riconoscimento facciale, nessuna biometria), musica offline con cache in Documenti/VTool/media, party WebRTC/PeerJS, compositing Rust originale stile After Effects, CLI Rust ufficiale, ~400 impostazioni, README in 10 lingue. Installer Windows: installa in C:\\VTool e aggiunge la cartella al PATH. Nota: Python/Rust su macOS sono job advisory (runner hosted macOS spesso non acquisiti); la release e' gated su Ubuntu+Windows verdi, macOS non verificato per questa versione."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-out/* --clobber || true
+            gh release upload "$TAG" release-out/* --clobber
           else
-            gh release create "$TAG" release-out/* --title "VTool $TAG" --notes "$NOTES" --target "${{ github.sha }}" || true
+            gh release create "$TAG" release-out/* --title "VTool $TAG" --notes "$NOTES" --target "${{ github.sha }}"
           fi
+          gh release view "$TAG" --json tagName,url,assets \
+            --jq '{tag: .tagName, url: .url, assets: [.assets[] | {name, size}]}'
