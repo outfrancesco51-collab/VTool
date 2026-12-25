@@ -34,6 +34,50 @@ python -m vtool --help
 
 `vtool search "query"` · `vtool --help` per tutti i comandi · UI web e API partono dalla CLI. Gli score si ispezionano per risultato (breakdown) e i motori si confrontano in A/B.
 
+## 🎬 Compositing (Rust) — come si avvia
+
+Sì, è incluso nella parte Rust del progetto: crate originale MIT
+`rust/vtool-composite` (libreria `vtool_composite` + binario
+`vtool-composite`: grafo di nodi, layer, timeline, keyframe/easing, maschere,
+blend, blur/bloom/glow/chromatic/grade e altri effetti, trasformazioni 3D +
+camera, strumenti immagine, render PNG/PPM). La CLI Rust ufficiale lo usa
+come dipendenza (`vtool-composite = { path = "../vtool-composite" }` in
+`rust/vtool-cli/Cargo.toml`), quindi entrambi i binari renderizzano frame.
+
+**1) Dai binari della Release (niente toolchain Rust).** Scarica
+`vtool-composite-windows-x64.exe` e/o `vtool-cli-windows-x64.exe`
+(Linux: `vtool-composite-linux-x64`, `vtool-cli-linux-x64`, poi
+`chmod +x vtool-composite-linux-x64 vtool-cli-linux-x64`):
+
+```powershell
+# Windows CMD / PowerShell — un frame della scena demo integrata
+.\vtool-composite-windows-x64.exe demo --out frame.png --time 1.2 --width 960 --height 540
+# sequenza di 30 frame PNG (frame-0000.png, frame-0001.png, ...)
+.\vtool-composite-windows-x64.exe demo --out frame.png --frames 30
+.\vtool-composite-windows-x64.exe profiles
+.\vtool-composite-windows-x64.exe info
+# stesso motore dalla CLI Rust ufficiale
+.\vtool-cli-windows-x64.exe composite --out frame.png --time 1.2 --width 960 --height 540
+.\vtool-cli-windows-x64.exe composite-profiles
+```
+
+**2) Da sorgente (toolchain Rust):**
+
+```bash
+cargo run --release --manifest-path rust/vtool-composite/Cargo.toml -- demo --out frame.png --time 1.2 --width 960 --height 540
+cargo run --release --manifest-path rust/vtool-cli/Cargo.toml -- composite --out frame.png --time 1.2
+cargo test --manifest-path rust/vtool-composite/Cargo.toml
+```
+
+**3) Nell'interfaccia:** avvia VTool, apri la UI Vue su `/app` e scegli la
+vista **Composite** (nodi / timeline / anteprima); il backend espone
+`GET /api/composite/info`.
+
+Ambito onesto: il motore renderizza la scena demo integrata in frame PNG/PPM
+(backend CPU, testato in CI con smoke render reale su Windows e Linux;
+design wgpu-ready, backend GPU non ancora collegato). È il core del motore
+di compositing, non ancora un editor timeline completo stile After Effects.
+
 ## Limiti e onestà
 
 - Scarica solo contenuti di cui hai i diritti; rispetta termini delle piattaforme e copyright. VTool non aggira DRM o paywall.
